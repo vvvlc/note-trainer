@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d2433">
+  <title>Note Trainer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Music&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Note Trainer</h1>
+    <div class="conn">
+      <span id="connStatus" class="pill"><i></i><span>No piano</span></span>
+      <button id="btBtn" class="small" type="button" title="Connect Roland HP704 via Bluetooth MIDI">Bluetooth</button>
+      <button id="midiBtn" class="small ghost" type="button" title="Use Web MIDI (USB cable or device already paired in Android)">MIDI</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- PRACTICE -->
+    <section id="view-practice" class="view">
+      <div class="scorebar">
+        <span id="sbRound">Ready</span>
+        <span><b class="ok" id="sbOk">0</b> ✓ · <b class="bad" id="sbBad">0</b> ✗</span>
+        <span>Streak <b id="sbStreak">0</b></span>
+      </div>
+      <div class="timer"><div id="timerFill"></div></div>
+      <div id="paper" class="paper">
+        <div id="staff" class="staff"></div>
+        <div id="feedback" class="feedback">Press <b>Start</b>, then play the note(s) you see.</div>
+      </div>
+      <div class="controls">
+        <button id="startBtn" type="button" class="primary">Start</button>
+        <button id="mistakesBtn" type="button">Practice mistakes <span id="mistakeCount" class="badge">0</span></button>
+      </div>
+      <div id="keyboardWrap" class="kb-wrap">
+        <div id="keyboard" class="keyboard"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view" hidden>
+      <form id="settingsForm" class="settings" onsubmit="return false">
+        <fieldset>
+          <legend>Timing</legend>
+          <label>Time to respond <output id="timeLimitOut"></output>
+            <input type="range" name="timeLimit" min="0" max="30" step="0.5">
+          </label>
+          <p class="hint">0 = no time limit.</p>
+          <label>Prompts per run
+            <select name="rounds">
+              <option value="10">10</option><option value="20">20</option><option value="30">30</option>
+              <option value="50">50</option><option value="100">100</option><option value="0">Endless</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Clef &amp; octaves</legend>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="clef" value="treble"><span>𝄞 Treble</span></label>
+            <label><input type="radio" name="clef" value="bass"><span>𝄢 Bass</span></label>
+            <label><input type="radio" name="clef" value="mixed"><span>Both</span></label>
+          </div>
+          <div class="range-row" data-clef="treble">
+            <span>Treble octaves</span>
+            <select name="treble.lo"></select> <span>to</span> <select name="treble.hi"></select>
+          </div>
+          <div class="range-row" data-clef="bass">
+            <span>Bass octaves</span>
+            <select name="bass.lo"></select> <span>to</span> <select name="bass.hi"></select>
+          </div>
+          <p class="hint">Octave 4 starts at middle C (C4). Range runs from C of the low octave to B of the high one.</p>
+          <label class="check"><input type="checkbox" name="accidentals"> Include sharps &amp; flats</label>
+          <label class="check"><input type="checkbox" name="strictOctave"> Octave must match exactly</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Notes per prompt</legend>
+          <label>How many notes <output id="notesCountOut"></output>
+            <input type="range" name="notesCount" min="1" max="6" step="1">
+          </label>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="multiMode" value="chord"><span>Together (chord)</span></label>
+            <label><input type="radio" name="multiMode" value="sequence"><span>In order</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Mistakes</legend>
+          <label class="check"><input type="checkbox" name="retryMistakes"> Repeat missed notes later in the same run</label>
+          <label class="check"><input type="checkbox" name="focusMistakes"> Show weak notes more often</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Display</legend>
+          <label class="check"><input type="checkbox" name="showNames"> Show note names (learning aid)</label>
+          <label class="check"><input type="checkbox" name="alwaysKeyboard"> Always show on-screen keyboard</label>
+          <label class="check"><input type="checkbox" name="sound"> Sound for on-screen keyboard</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Data</legend>
+          <p class="hint">History is stored in this browser only. Export a backup to move it to another device.</p>
+          <div class="btn-row">
+            <button type="button" id="exportBtn">Export backup</button>
+            <label class="button">Import backup<input type="file" id="importFile" accept="application/json" hidden></label>
+            <button type="button" id="resetBtn" class="danger">Reset history</button>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+
+    <!-- PROGRESS -->
+    <section id="view-stats" class="view" hidden>
+      <div class="tiles" id="tiles"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Accuracy</h2>
+          <div class="seg small" id="periodSeg">
+            <label><input type="radio" name="period" value="day" checked><span>Daily</span></label>
+            <label><input type="radio" name="period" value="week"><span>Weekly</span></label>
+            <label><input type="radio" name="period" value="month"><span>Monthly</span></label>
+          </div>
+        </div>
+        <div id="chart"></div>
+        <p class="legend"><i class="lg-acc"></i> accuracy <i class="lg-vol"></i> notes played</p>
+        <div id="periodTable"></div>
+      </div>
+      <div class="card">
+        <h2>Weakest notes</h2>
+        <div id="weakList"></div>
+      </div>
+      <div class="card">
+        <h2>Common confusions</h2>
+        <div id="confList"></div>
+      </div>
+      <div class="card">
+        <h2>Recent runs</h2>
+        <div id="runList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button type="button" data-view="practice" class="active">🎹<span>Practice</span></button>
+    <button type="button" data-view="settings">⚙️<span>Settings</span></button>
+    <button type="button" data-view="stats">📈<span>Progress</span></button>
+  </nav>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
