@@ -1,26 +1,64 @@
-import { notePool, step, noteName, noteKey, midiName, midiToNote, makeNote, CLEF_LABEL } from './music.js';
-import { loadSettings, saveSettings, loadRuns, addRun, loadWeak, saveWeak, exportAll, importAll, resetHistory } from './store.js';
+// App shell: navigation, piano connection, settings, practice runs, daily session and progress view.
+import { noteName, midiName, makeNote } from './music.js';
+import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory } from './store.js';
 import { MidiHub } from './midi.js';
-import { renderStaff } from './staff.js';
-import { VirtualKeyboard, playTone } from './keyboard.js';
-import { aggregate, summary, periodStarts, chartSvg, fmtSec } from './stats.js';
+import { VirtualKeyboard } from './keyboard.js';
+import { playNote, unlockAudio } from './audio.js';
+import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
+import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
+import { DailySession, PART_LABEL, PART_ICON } from './session.js';
+import { aggregate, summary, periodStarts, chartSvg, fmtSec, filterRuns, dailyStreak, doneToday, heat, heatSvg } from './stats.js';
+import { coachTips } from './coach.js';
 
 const $ = (s) => document.querySelector(s);
 const S = loadSettings();
-let weak = loadWeak();
 const midi = new MidiHub();
-const kb = new VirtualKeyboard($('#keyboard'), (m) => {
-  if (S.sound) playTone(m);
-  handleNote(m);
-});
 
-let run = null; // active run
-let prompt = null; // active prompt
-let raf = 0;
-let nextTimer = 0;
+let activeEx = null; // exercise receiving notes
+let session = null; // DailySession while running
+let freeRun = false; // a single exercise started with Start / Retry mistakes
+let freeStop = false; // user pressed Stop (do not chain to the next review step)
 let wakeLock = null;
 
-// ---------- helpers ----------
+// ---------- UI facade used by exercises ----------
+const kb = new VirtualKeyboard($('#keyboard'), (m, ts) => {
+  if (S.sound && !(activeEx && activeEx.type === 'rhythm')) playNote(m, 0, 1.0, 0.3);
+  routeNote(m, ts);
+});
+
+const ui = {
+  kb,
+  staff: (html) => { $('#staff').innerHTML = html; },
+  feedback: (html) => { $('#feedback').innerHTML = html; },
+  actions(html, handlers = {}) {
+    const el = $('#actions');
+    el.innerHTML = html;
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) handlers[b.dataset.act]?.();
+    };
+  },
+  score({ label, ok, bad, streak }) {
+    $('#sbRound').textContent = label;
+    $('#sbOk').textContent = ok;
+    $('#sbBad').textContent = bad;
+    $('#sbStreakWrap').hidden = streak == null;
+    if (streak != null) $('#sbStreak').textContent = streak;
+  },
+  timer(frac, low = false) {
+    const f = $('#timerFill');
+    f.style.width = frac == null ? '0%' : `${frac * 100}%`;
+    f.classList.toggle('low', !!low);
+  },
+  flash(ok) {
+    const p = $('#paper');
+    p.classList.remove('flash-ok', 'flash-bad');
+    void p.offsetWidth;
+    p.classList.add(ok ? 'flash-ok' : 'flash-bad');
+  },
+  mistakesChanged: () => updateMistakeBadge(),
+};
+
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
@@ -29,299 +67,167 @@ function toast(msg, ms = 2600) {
   toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
-function activeClefs() {
-  return S.clef === 'mixed' ? ['treble', 'bass'] : [S.clef];
-}
-
-function weightOf(clef, n) {
-  return 1 + (S.focusMistakes ? (weak[noteKey(clef, n)]?.w || 0) * 3 : 0);
-}
-
-function weightedPick(items, wfn) {
-  const ws = items.map(wfn);
-  let r = Math.random() * ws.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < items.length; i++) if ((r -= ws[i]) <= 0) return items[i];
-  return items[items.length - 1];
-}
-
-// Weighted shuffle (Efraimidis–Spirakis).
-function weightedShuffle(items, wfn) {
-  return items.map((it) => ({ it, k: Math.pow(Math.random(), 1 / wfn(it)) })).sort((a, b) => b.k - a.k).map((x) => x.it);
-}
-
-function poolsForRun() {
-  const pools = {};
-  if (run?.mistakesOnly) {
-    for (const v of Object.values(weak)) {
-      if (v.w <= 0) continue;
-      (pools[v.clef] ||= []).push(makeNote(v.note.letter, v.note.octave, v.note.acc));
-    }
-  } else {
-    for (const c of activeClefs()) pools[c] = notePool(S[c].lo, S[c].hi, S.accidentals);
-  }
-  return pools;
-}
-
-function weakCount() {
-  return Object.values(weak).filter((v) => v.w > 0).length;
-}
-
-// ---------- prompt generation ----------
-function buildPrompt() {
-  const pools = run.pools;
-  const clefs = Object.keys(pools);
-  let clef, anchor;
-
-  // 1) due retry from this run
-  const dueIdx = run.retry.findIndex((r) => r.due <= run.rounds && pools[r.clef]);
-  if (dueIdx >= 0) {
-    const r = run.retry.splice(dueIdx, 1)[0];
-    clef = r.clef;
-    anchor = makeNote(r.note.letter, r.note.octave, r.note.acc);
-  } else {
-    clef = clefs[Math.floor(Math.random() * clefs.length)];
-    const avoid = prompt && prompt.clef === clef ? new Set(prompt.notes.map((n) => n.midi)) : new Set();
-    const cands = pools[clef].filter((n) => !avoid.has(n.midi));
-    anchor = weightedPick(cands.length ? cands : pools[clef], (n) => weightOf(clef, n));
-  }
-
-  const k = S.notesCount;
-  let notes = [anchor];
-  if (k > 1 && S.multiMode === 'chord') {
-    for (const c of weightedShuffle(pools[clef], (n) => weightOf(clef, n))) {
-      if (notes.length >= k) break;
-      if (notes.some((x) => x.midi === c.midi || step(x) === step(c))) continue;
-      const mids = notes.map((x) => x.midi).concat(c.midi);
-      if (Math.max(...mids) - Math.min(...mids) > 12) continue; // keep it one-hand playable
-      notes.push(c);
-    }
-    notes.sort((a, b) => a.midi - b.midi);
-  } else if (k > 1) {
-    while (notes.length < k) {
-      const prev = notes[notes.length - 1];
-      const cands = pools[clef].filter((n) => n.midi !== prev.midi);
-      notes.push(weightedPick(cands.length ? cands : pools[clef], (n) => weightOf(clef, n)));
-    }
-    // anchor (possibly a retry) at a random position
-    const j = Math.floor(Math.random() * notes.length);
-    [notes[0], notes[j]] = [notes[j], notes[0]];
-  }
-
-  return { clef, notes, hit: notes.map(() => false), idx: 0, start: performance.now(), done: false, ghosts: [], failed: [] };
-}
-
-// ---------- run lifecycle ----------
-function startRun(mistakesOnly = false) {
-  if (mistakesOnly && weakCount() === 0) return toast('No mistakes to practice yet 🎉');
-  run = {
-    start: Date.now(), rounds: 0, correct: 0, notesTotal: 0, notesCorrect: 0, times: [], mistakes: [],
-    retry: [], streak: 0, bestStreak: 0, mistakesOnly,
-  };
-  run.pools = poolsForRun();
-  prompt = null;
-  setupKeyboardRange();
-  requestWakeLock();
-  $('#startBtn').textContent = 'Stop';
-  $('#mistakesBtn').disabled = true;
-  nextPrompt();
-}
-
-function endRun() {
-  cancelAnimationFrame(raf);
-  clearTimeout(nextTimer);
-  if (!run) return;
-  const r = run;
-  run = null;
-  prompt = null;
-  releaseWakeLock();
-  $('#startBtn').textContent = 'Start';
-  $('#mistakesBtn').disabled = false;
-  $('#timerFill').style.width = '0%';
-  updateMistakeBadge();
-  if (r.rounds === 0) {
-    $('#feedback').innerHTML = 'Run cancelled.';
-    $('#staff').innerHTML = '';
-    return;
-  }
-  const avgMs = r.times.length ? Math.round(r.times.reduce((a, b) => a + b, 0) / r.times.length) : null;
-  addRun({
-    id: r.start, start: r.start, end: Date.now(), rounds: r.rounds, correct: r.correct,
-    notesTotal: r.notesTotal, notesCorrect: r.notesCorrect, avgMs, bestStreak: r.bestStreak,
-    mistakesOnly: r.mistakesOnly, mistakes: r.mistakes,
-    settings: { clef: S.clef, notesCount: S.notesCount, multiMode: S.multiMode, timeLimit: S.timeLimit, accidentals: S.accidentals },
-  });
-  const pct = Math.round((100 * r.correct) / r.rounds);
-  $('#staff').innerHTML = '';
-  $('#feedback').innerHTML = `<div class="result"><div class="big">${pct}%</div>
-    ${r.correct} of ${r.rounds} correct · avg ${fmtSec(avgMs)} · best streak ${r.bestStreak}
-    ${r.mistakes.length ? `<div class="muted">${r.mistakes.length} mistake(s) saved for repeat practice.</div>` : ''}</div>`;
-}
-
-function nextPrompt() {
-  if (!run) return;
-  if (S.rounds > 0 && run.rounds >= S.rounds) return endRun();
-  prompt = buildPrompt();
+function routeNote(m, ts = performance.now()) {
+  if (activeEx) return activeEx.handleNote(m, ts);
   kb.clearMarks();
-  drawPrompt();
-  $('#feedback').innerHTML = `<span class="muted">${CLEF_LABEL[prompt.clef]} clef · ${
-    prompt.notes.length > 1 ? (S.multiMode === 'chord' ? 'play together' : 'play in order') : 'play the note'}</span>`;
-  updateScore();
-  cancelAnimationFrame(raf);
-  if (S.timeLimit > 0) tick();
-  else $('#timerFill').style.width = '0%';
+  kb.mark(m, 'hint');
+  if (!session) ui.feedback(`<span class="muted">You played ${midiName(m)}</span>`);
 }
 
-function tick() {
-  if (!prompt || prompt.done) return;
-  const limit = S.timeLimit * 1000;
-  const left = Math.max(0, limit - (performance.now() - prompt.start));
-  const fill = $('#timerFill');
-  fill.style.width = `${(100 * left) / limit}%`;
-  fill.classList.toggle('low', left < limit * 0.25);
-  if (left <= 0) return finishPrompt(false, 'timeout');
-  raf = requestAnimationFrame(tick);
+// ---------- launching exercises ----------
+function launch(kind, opts, onEnd) {
+  const env = { S, ui, onEnd: (rec) => { if (activeEx === ex) activeEx = null; onEnd?.(rec); } };
+  let ex;
+  if (kind === 'sight' || kind === 'ear') ex = new NotesExercise(env, { mode: kind, ...opts });
+  else if (kind === 'review-notes') ex = new NotesExercise(env, { mode: 'review', ...opts });
+  else if (kind === 'rhythm') ex = new RhythmExercise(env, opts);
+  else if (kind === 'review-rhythm') ex = new RhythmExercise(env, { ...opts, review: true });
+  else if (kind === 'calibrate') ex = new LatencyCalibration(env);
+  activeEx = ex;
+  setupInputs(ex);
+  ex.start();
+  return ex;
 }
 
-function drawPrompt(reveal = false) {
-  const p = prompt;
-  const states = p.notes.map((_, i) => {
-    if (p.failed.includes(i)) return 'miss';
-    if (p.hit[i]) return 'hit';
-    if (S.multiMode === 'sequence' && p.notes.length > 1 && i === p.idx && !p.done) return 'current';
-    return 'pending';
-  });
-  $('#staff').innerHTML = renderStaff(p.clef, p.notes, {
-    mode: S.multiMode, states, ghosts: p.ghosts, showNames: S.showNames || reveal,
-  });
-}
-
-function matches(target, m) {
-  return S.strictOctave ? target.midi === m : target.midi % 12 === m % 12;
-}
-
-function handleNote(m) {
-  if (!run || !prompt || prompt.done) {
-    kb.clearMarks();
-    kb.mark(m, 'hint');
-    if (!run) $('#feedback').innerHTML = `<span class="muted">You played ${midiName(m)}</span>`;
-    return;
+function setupInputs(ex) {
+  const rhythmish = ex && (ex.type === 'rhythm' || ex.type === 'calibration');
+  if (ex && !rhythmish) {
+    const r = ex.keyboardRange();
+    if (r) kb.build(Math.floor(r[0] / 12) * 12, Math.floor(r[1] / 12) * 12 + 11);
   }
-  const p = prompt;
-  if (S.multiMode === 'sequence' && p.notes.length > 1) {
-    if (matches(p.notes[p.idx], m)) {
-      p.hit[p.idx] = true;
-      p.idx++;
-      kb.mark(m, 'good');
-      if (p.idx >= p.notes.length) return finishPrompt(true);
-      return drawPrompt();
-    }
-    return wrong(m, p.idx);
-  }
-  // chord / single
-  const i = p.notes.findIndex((n, j) => !p.hit[j] && matches(n, m));
-  if (i >= 0) {
-    p.hit[i] = true;
-    kb.mark(m, 'good');
-    if (p.hit.every(Boolean)) return finishPrompt(true);
-    return drawPrompt();
-  }
-  if (p.notes.some((n) => matches(n, m))) return; // re-pressed an already-hit note
-  // attribute the mistake to the closest un-hit target
-  let best = -1;
-  p.notes.forEach((n, j) => {
-    if (!p.hit[j] && (best < 0 || Math.abs(n.midi - m) < Math.abs(p.notes[best].midi - m))) best = j;
-  });
-  wrong(m, best);
+  const noPiano = !midi.connected;
+  $('#tapPad').hidden = !(rhythmish && (noPiano || S.alwaysKeyboard));
+  $('#keyboardWrap').hidden = rhythmish || !(noPiano || S.alwaysKeyboard);
 }
 
-function wrong(m, targetIdx) {
-  const p = prompt;
-  kb.mark(m, 'bad');
-  p.ghosts = [midiToNote(m)];
-  recordMistake(p.clef, p.notes[targetIdx], m);
-  p.failed = [targetIdx];
-  finishPrompt(false, 'wrong', m);
+function defaultKeyboard() {
+  const lo = S.clef === 'bass' ? S.bass.lo : S.clef === 'mixed' ? Math.min(S.bass.lo, S.treble.lo) : S.treble.lo;
+  const hi = S.clef === 'bass' ? S.bass.hi : S.clef === 'mixed' ? Math.max(S.bass.hi, S.treble.hi) : S.treble.hi;
+  kb.build((lo + 1) * 12, (hi + 1) * 12 + 11);
 }
 
-function recordMistake(clef, n, played) {
-  run.mistakes.push({ clef, target: noteName(n), targetMidi: n.midi, played: played == null ? null : midiName(played), playedMidi: played ?? null, t: Date.now() });
-  const key = noteKey(clef, n);
-  const e = (weak[key] ||= { w: 0, clef, note: { letter: n.letter, octave: n.octave, acc: n.acc }, misses: 0 });
-  e.w = Math.min(e.w + 2, 10);
-  e.misses = (e.misses || 0) + 1;
-  if (S.retryMistakes && !run.retry.some((r) => r.clef === clef && r.note.letter === n.letter && r.note.octave === n.octave && r.note.acc === n.acc)) {
-    run.retry.push({ clef, note: { letter: n.letter, octave: n.octave, acc: n.acc }, due: run.rounds + 3 });
+function setRunning(on) {
+  $('#home').hidden = on;
+  $('#runControls').hidden = !on || !!session;
+  $('#sessionBar').hidden = !session;
+  updateWakeLock();
+  if (!on) {
+    activeEx = null;
+    setupInputs(null);
+    ui.timer(null);
+    ui.actions('');
+    ui.score({ label: 'Ready', ok: 0, bad: 0, streak: null });
+    renderHome();
   }
-  updateMistakeBadge();
 }
 
-function finishPrompt(success, reason, played) {
-  const p = prompt;
-  if (p.done) return;
-  p.done = true;
-  cancelAnimationFrame(raf);
-  const ms = performance.now() - p.start;
-  run.rounds++;
-  run.notesTotal += p.notes.length;
-  run.notesCorrect += p.hit.filter(Boolean).length;
+function selectedExercise() {
+  return document.querySelector('[name=ex]:checked').value;
+}
 
-  if (success) {
-    run.correct++;
-    run.times.push(ms);
-    run.streak++;
-    run.bestStreak = Math.max(run.bestStreak, run.streak);
-    for (const n of p.notes) {
-      const e = weak[noteKey(p.clef, n)];
-      if (e) e.w = Math.max(0, e.w - 1);
-    }
+function startFree(kind) {
+  unlockAudio();
+  freeRun = true;
+  setRunning(true);
+  const rounds = kind === 'rhythm' ? (S.rounds === 0 ? 0 : 10) : S.rounds;
+  launch(kind, { rounds }, (rec) => endFree(rec));
+}
+
+function startRetryMistakes() {
+  reloadWeak();
+  const notes = weakNoteCount(), rhythms = weakRhythmCount();
+  if (!notes && !rhythms) return toast('No mistakes to retry 🎉');
+  unlockAudio();
+  freeRun = true;
+  setRunning(true);
+  const notesPart = () => launch('review-notes', { rounds: Math.min(20, notes * 2) }, (rec) => endFree(rec));
+  if (rhythms) launch('review-rhythm', { rounds: Math.min(5, rhythms) }, (rec) => (freeRun && !freeStop && notes ? notesPart() : endFree(rec)));
+  else notesPart();
+}
+
+function endFree(rec) {
+  if (!freeRun) return;
+  freeRun = false;
+  freeStop = false;
+  setRunning(false);
+  showRunSummary(rec);
+}
+
+function stopFree() {
+  const ex = activeEx;
+  freeStop = true;
+  if (ex) ex.stop(); // triggers endFree via onEnd
+  else endFree(null);
+}
+
+function showRunSummary(r) {
+  ui.staff('');
+  if (!r || !r.rounds) return ui.feedback('Run stopped.');
+  const pct = Math.round((100 * r.correct) / r.rounds);
+  let detail;
+  if (r.rhythm) {
+    const tend = r.meanErr == null ? '' : ` · timing ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
+    detail = `${r.correct} of ${r.rounds} patterns clean · avg score ${Math.round(r.avgScore || 0)}%${tend}`;
   } else {
-    run.streak = 0;
-    if (reason === 'timeout') {
-      p.notes.forEach((n, i) => { if (!p.hit[i]) { p.failed.push(i); recordMistake(p.clef, n, null); } });
-    }
-    for (const n of p.notes) kb.mark(n.midi, 'hint');
+    detail = `${r.correct} of ${r.rounds} correct · avg ${fmtSec(r.avgMs)} · best streak ${r.bestStreak}`;
   }
-  saveWeak(weak);
-  drawPrompt(!success);
-  updateScore();
-
-  const fb = $('#feedback');
-  const paper = $('#paper');
-  paper.classList.remove('flash-ok', 'flash-bad');
-  void paper.offsetWidth;
-  paper.classList.add(success ? 'flash-ok' : 'flash-bad');
-  if (success) fb.innerHTML = `<span class="ok">✓ ${fmtSec(ms)}</span>`;
-  else if (reason === 'timeout') fb.innerHTML = `<span class="bad">⏱ Time's up — ${p.notes.map(noteName).join(' ')}</span>`;
-  else fb.innerHTML = `<span class="bad">✗ You played ${midiName(played)} — it was ${p.notes.map(noteName).join(' ')}</span>`;
-
-  nextTimer = setTimeout(nextPrompt, success ? 450 : 1700);
+  ui.feedback(`<div class="result"><div class="big">${pct}%</div>${detail}
+    ${r.mistakes?.length ? `<div class="muted">${r.mistakes.length} mistake(s) saved for retry.</div>` : ''}</div>`);
 }
 
-function updateScore() {
-  if (!run) return;
-  $('#sbRound').textContent = S.rounds > 0 ? `Prompt ${Math.min(run.rounds + 1, S.rounds)} / ${S.rounds}` : `Prompt ${run.rounds + 1}`;
-  $('#sbOk').textContent = run.correct;
-  $('#sbBad').textContent = run.rounds - run.correct;
-  $('#sbStreak').textContent = run.streak;
+// ---------- daily session ----------
+function startDaily() {
+  if (session) return;
+  const D = S.daily;
+  if (!(D.sight + D.ear + D.rhythm + D.review)) return toast('Set some minutes for the daily practice in Settings');
+  unlockAudio();
+  reloadWeak();
+  session = new DailySession({
+    S, ui, launch,
+    showSessionBar(st) {
+      $('#sbPart').textContent = `${st.icon} ${st.label} · ${st.step}`;
+      $('#sbLeft').textContent = st.left;
+      $('#sbProg').style.width = `${Math.min(100, st.progress * 100)}%`;
+      $('#pauseBtn').textContent = st.paused ? 'Resume' : 'Pause';
+    },
+    sessionDone(rec) {
+      session = null;
+      setRunning(false);
+      showDailySummary(rec);
+    },
+  });
+  setRunning(true);
+  session.start();
+}
+
+function showDailySummary(rec) {
+  const streak = dailyStreak(loadDaily());
+  const rows = rec.parts.map((p) => {
+    const pct = p.rounds ? Math.round((100 * p.correct) / p.rounds) + '%' : '–';
+    return `<tr><td>${PART_ICON[p.type]} ${PART_LABEL[p.type]}</td><td>${Math.round(p.ms / 60000)} min</td><td>${p.correct}/${p.rounds}</td><td>${pct}</td></tr>`;
+  }).join('');
+  ui.staff(`<div class="intro"><div class="intro-icon">${rec.completed ? '🏆' : '👋'}</div>
+    <div class="intro-title">${rec.completed ? 'Daily practice complete!' : 'Session ended early'}</div>
+    ${rec.completed ? `<div class="muted">Streak: ${streak} day${streak === 1 ? '' : 's'}</div>` : ''}</div>`);
+  ui.feedback(rows ? `<table class="summary"><tbody>${rows}</tbody></table>` : '');
+}
+
+// ---------- home ----------
+function renderHome() {
+  const D = S.daily;
+  const total = D.sight + D.ear + D.rhythm + D.review;
+  const parts = ['sight', 'ear', 'rhythm', 'review'].filter((k) => D[k] > 0).map((k) => PART_ICON[k]).join(' ');
+  $('#dailySub').textContent = `${total} min · ${parts}`;
+  const daily = loadDaily();
+  const streak = dailyStreak(daily);
+  $('#dailyStatus').innerHTML = doneToday(daily)
+    ? `<b>✓ Done today</b><small>🔥 ${streak}-day streak</small>`
+    : `<b>Start ▶</b><small>${streak ? `🔥 ${streak}-day streak` : 'Build a streak'}</small>`;
+  updateMistakeBadge();
 }
 
 function updateMistakeBadge() {
-  $('#mistakeCount').textContent = weakCount();
-}
-
-// ---------- keyboard visibility ----------
-function setupKeyboardRange() {
-  let lo = Infinity, hi = -Infinity;
-  const pools = run ? run.pools : poolsForRun();
-  for (const notes of Object.values(pools)) for (const n of notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
-  if (!isFinite(lo)) { lo = 48; hi = 83; }
-  lo = Math.floor(lo / 12) * 12; // start at C
-  hi = Math.floor(hi / 12) * 12 + 11; // end at B
-  kb.build(lo, hi);
-}
-
-function updateKeyboardVisibility() {
-  $('#keyboardWrap').hidden = midi.connected && !S.alwaysKeyboard;
+  $('#mistakeCount').textContent = weakNoteCount() + weakRhythmCount();
 }
 
 // ---------- connection ----------
@@ -330,88 +236,151 @@ midi.addEventListener('status', (e) => {
   const pill = $('#connStatus');
   pill.classList.toggle('on', connected);
   pill.querySelector('span').textContent = connected ? names.join(', ') : 'No piano';
-  updateKeyboardVisibility();
+  setupInputs(activeEx);
 });
-midi.addEventListener('note', (e) => handleNote(e.detail.midi));
+midi.addEventListener('note', (e) => routeNote(e.detail.midi, e.detail.ts));
 
 $('#btBtn').addEventListener('click', async () => {
   try {
     await midi.connectBluetooth();
     toast('Piano connected via Bluetooth 🎹');
   } catch (err) {
-    if (err.name !== 'NotFoundError') toast(err.message || String(err), 5000); // NotFoundError = user cancelled chooser
+    if (err.name !== 'NotFoundError') toast(err.message || String(err), 5000);
   }
 });
 $('#midiBtn').addEventListener('click', async () => {
   try {
     const ok = await midi.connectWebMidi();
-    toast(ok ? 'MIDI input ready 🎹' : 'MIDI enabled, but no input device found. Pair the piano first or use Bluetooth.', 4500);
+    toast(ok ? 'MIDI input ready 🎹' : 'MIDI enabled, but no input device found. Use Bluetooth instead.', 4500);
   } catch (err) {
     toast(err.message || String(err), 5000);
   }
 });
 
-// ---------- wake lock ----------
-async function requestWakeLock() {
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* ignore */ }
-}
-function releaseWakeLock() {
-  wakeLock?.release?.();
-  wakeLock = null;
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && run) requestWakeLock();
+// Tap pad for rhythm without a piano.
+$('#tapPad').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  $('#tapPad').classList.add('down');
+  setTimeout(() => $('#tapPad').classList.remove('down'), 90);
+  routeNote(60, e.timeStamp);
 });
 
+// ---------- keep the screen on ----------
+async function updateWakeLock() {
+  const want = (S.keepAwake || session || freeRun) && document.visibilityState === 'visible';
+  try {
+    if (want && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!want && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch { /* not allowed right now (e.g. battery saver) */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && session && !session.paused) session.pause();
+  updateWakeLock();
+});
+// Some browsers only grant the lock after a user gesture.
+document.addEventListener('pointerdown', () => { if (!wakeLock) updateWakeLock(); }, { passive: true });
+
 // ---------- practice controls ----------
-$('#startBtn').addEventListener('click', () => (run ? endRun() : startRun(false)));
-$('#mistakesBtn').addEventListener('click', () => startRun(true));
+$('#startBtn').addEventListener('click', () => startFree(selectedExercise()));
+$('#mistakesBtn').addEventListener('click', startRetryMistakes);
+$('#stopBtn').addEventListener('click', stopFree);
+$('#dailyBtn').addEventListener('click', startDaily);
+$('#pauseBtn').addEventListener('click', () => (session?.paused ? session.resume() : session?.pause()));
+$('#quitBtn').addEventListener('click', () => {
+  if (session && confirm('End today\'s practice now? It will not count as complete.')) session.quit();
+});
 
 // ---------- settings ----------
 const form = $('#settingsForm');
+const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+function setPath(o, p, v) {
+  const ks = p.split('.');
+  const last = ks.pop();
+  ks.reduce((a, k) => a[k], o)[last] = v;
+}
+
 function fillOctaveSelects() {
-  for (const sel of form.querySelectorAll('select[name$=".lo"], select[name$=".hi"]')) {
+  for (const sel of form.querySelectorAll('select.oct')) {
     sel.innerHTML = [1, 2, 3, 4, 5, 6, 7].map((o) => `<option value="${o}">${o} (C${o}–B${o})</option>`).join('');
   }
 }
+
 function settingsToForm() {
-  form.timeLimit.value = S.timeLimit;
-  form.rounds.value = S.rounds;
-  form.querySelector(`[name=clef][value=${S.clef}]`).checked = true;
-  form['treble.lo'].value = S.treble.lo;
-  form['treble.hi'].value = S.treble.hi;
-  form['bass.lo'].value = S.bass.lo;
-  form['bass.hi'].value = S.bass.hi;
-  form.notesCount.value = S.notesCount;
-  form.querySelector(`[name=multiMode][value=${S.multiMode}]`).checked = true;
-  for (const k of ['accidentals', 'strictOctave', 'focusMistakes', 'retryMistakes', 'showNames', 'alwaysKeyboard', 'sound']) form[k].checked = S[k];
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    const v = getPath(S, el.name);
+    if (v === undefined) continue;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.type === 'radio') el.checked = String(v) === el.value;
+    else el.value = v;
+  }
   refreshSettingsUi();
 }
+
 function refreshSettingsUi() {
-  $('#timeLimitOut').textContent = S.timeLimit > 0 ? `${S.timeLimit} s` : 'no limit';
-  $('#notesCountOut').textContent = S.notesCount;
-  for (const row of form.querySelectorAll('.range-row')) row.hidden = S.clef !== 'mixed' && row.dataset.clef !== S.clef;
+  for (const o of form.querySelectorAll('output[data-for]')) {
+    const v = getPath(S, o.dataset.for);
+    const f = o.dataset.fmt;
+    o.textContent = f === 'sec' ? (v > 0 ? `${v} s` : 'no limit') : f === 'min' ? `${v} min` : f === 'bpm' ? `${v} BPM` : v;
+  }
+  const D = S.daily;
+  $('#dailyTotal').textContent = `${D.sight + D.ear + D.rhythm + D.review} min`;
+  for (const row of form.querySelectorAll('.range-row[data-clef]')) row.hidden = S.clef !== 'mixed' && row.dataset.clef !== S.clef;
   form.querySelectorAll('[name=multiMode]').forEach((r) => (r.disabled = S.notesCount < 2));
+  form.querySelectorAll('[name="ear.multiMode"]').forEach((r) => (r.disabled = S.ear.notesCount < 2));
+  $('#latencyOut').textContent = `${S.rhythm.latency || 0} ms`;
 }
+
 form.addEventListener('input', (e) => {
   const el = e.target;
-  const name = el.name;
-  if (!name) return;
-  if (name.includes('.')) {
-    const [c, k] = name.split('.');
-    S[c][k] = Number(el.value);
-    if (S[c].lo > S[c].hi) { // keep lo <= hi
-      if (k === 'lo') S[c].hi = S[c].lo; else S[c].lo = S[c].hi;
-      form[`${c}.lo`].value = S[c].lo;
-      form[`${c}.hi`].value = S[c].hi;
+  if (!el.name) return;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (typeof v === 'string' && v !== '' && !isNaN(v)) v = Number(v);
+  setPath(S, el.name, v);
+  // keep octave ranges ordered
+  for (const g of ['treble', 'bass', 'ear']) {
+    if (S[g].lo > S[g].hi) {
+      if (el.name === `${g}.lo`) S[g].hi = S[g].lo; else S[g].lo = S[g].hi;
+      form[`${g}.lo`].value = S[g].lo;
+      form[`${g}.hi`].value = S[g].hi;
     }
-  } else if (el.type === 'checkbox') S[name] = el.checked;
-  else if (['timeLimit', 'rounds', 'notesCount'].includes(name)) S[name] = Number(el.value);
-  else S[name] = el.value;
+  }
   saveSettings(S);
   refreshSettingsUi();
-  updateKeyboardVisibility();
-  if (!run) setupKeyboardRange();
+  updateWakeLock();
+  if (!activeEx) { setupInputs(null); defaultKeyboard(); }
+  renderHome();
+});
+
+$('#calibrateBtn').addEventListener('click', () => {
+  if (activeEx || session) return toast('Stop the current exercise first');
+  showView('practice');
+  unlockAudio();
+  freeRun = true;
+  setRunning(true);
+  launch('calibrate', {}, (res) => {
+    freeRun = false;
+    setRunning(false);
+    if (res && res.latency != null) {
+      S.rhythm.latency = Math.max(-150, Math.min(400, res.latency));
+      saveSettings(S);
+      refreshSettingsUi();
+      ui.staff('');
+      ui.feedback(`<div class="result"><div class="big">${S.rhythm.latency} ms</div>Input latency saved (${res.n} taps matched).</div>`);
+    } else if (res) {
+      ui.feedback('Not enough taps matched the clicks — try again.');
+    }
+  });
+});
+$('#latencyResetBtn').addEventListener('click', () => {
+  S.rhythm.latency = 0;
+  saveSettings(S);
+  refreshSettingsUi();
 });
 
 $('#exportBtn').addEventListener('click', () => {
@@ -435,80 +404,126 @@ $('#importFile').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 $('#resetBtn').addEventListener('click', () => {
-  if (!confirm('Delete all run history and mistake data? This cannot be undone.')) return;
+  if (!confirm('Delete all history, mistakes and daily sessions? This cannot be undone.')) return;
   resetHistory();
-  weak = {};
-  updateMistakeBadge();
+  reloadWeak();
+  renderHome();
   renderStats();
   toast('History cleared');
 });
 
-// ---------- stats ----------
+// ---------- progress ----------
 function renderStats() {
-  const runs = loadRuns();
+  const allRuns = loadRuns();
+  const daily = loadDaily();
+  const weak = getWeak();
+  const skill = document.querySelector('[name=skill]:checked').value;
+  const runs = filterRuns(allRuns, skill);
+
+  // coach
+  const tips = coachTips({ S, runs: allRuns, daily, weak, weakRhythms: loadWeakRhythms() });
+  $('#coachList').innerHTML = tips.map((t, i) => `<div class="tip"><span class="tip-icon">${t.icon}</span><div>${t.text}${
+    t.action ? `<div><button type="button" class="small" data-tip="${i}">${t.action.label}</button></div>` : ''}</div></div>`).join('');
+  $('#coachList').onclick = (e) => {
+    const b = e.target.closest('[data-tip]');
+    if (!b) return;
+    tips[Number(b.dataset.tip)].action.patch(S);
+    saveSettings(S);
+    settingsToForm();
+    renderHome();
+    toast('Settings updated ✓');
+    b.disabled = true;
+  };
+
+  // calendar
+  const streak = dailyStreak(daily);
+  $('#streakText').textContent = `🔥 ${streak}-day streak · ✓ = daily done`;
+  $('#heat').innerHTML = heatSvg(heat(allRuns, daily, 28));
+
+  // tiles
   const ps = periodStarts();
   const tiles = [['Today', summary(runs, ps.today)], ['This week', summary(runs, ps.week)], ['This month', summary(runs, ps.month)]];
   $('#tiles').innerHTML = tiles.map(([label, s]) => `<div class="tile"><div class="tile-label">${label}</div>
     <div class="tile-val">${s.acc == null ? '–' : s.acc + '%'}</div>
-    <div class="tile-sub">${s.prompts} notes · ${s.runs} run${s.runs === 1 ? "" : "s"} · ${s.minutes} min</div></div>`).join('');
+    <div class="tile-sub">${s.prompts} prompts · ${s.minutes} min</div></div>`).join('');
 
+  // chart
   const period = document.querySelector('[name=period]:checked').value;
   const bs = aggregate(runs, period);
   $('#chart').innerHTML = chartSvg(bs);
   const rows = bs.filter((b) => b.runs).reverse();
   $('#periodTable').innerHTML = rows.length
-    ? `<table><thead><tr><th>${period === 'day' ? 'Day' : period === 'week' ? 'Week of' : 'Month'}</th><th>Runs</th><th>Notes</th><th>Accuracy</th><th>Avg time</th></tr></thead><tbody>${
-      rows.map((b) => `<tr><td>${b.label}</td><td>${b.runs}</td><td>${b.prompts}</td><td>${b.acc}%</td><td>${fmtSec(b.avg)}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted">No runs in this period yet.</p>';
+    ? `<table><thead><tr><th>${period === 'day' ? 'Day' : period === 'week' ? 'Week of' : 'Month'}</th><th>Runs</th><th>Prompts</th><th>Accuracy</th><th>Minutes</th></tr></thead><tbody>${
+      rows.map((b) => `<tr><td>${b.label}</td><td>${b.runs}</td><td>${b.prompts}</td><td>${b.acc}%</td><td>${Math.round(b.ms / 60000)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">No practice in this period yet.</p>';
 
-  const weakList = Object.values(weak).filter((v) => v.w > 0).sort((a, b) => b.w - a.w).slice(0, 12);
-  $('#weakList').innerHTML = weakList.length
-    ? `<div class="chips">${weakList.map((v) => `<span class="chip" title="missed ${v.misses || 0}×">${v.clef === 'treble' ? '𝄞' : '𝄢'} ${noteName(makeNote(v.note.letter, v.note.octave, v.note.acc))}<b>${v.w}</b></span>`).join('')}</div>`
-    : '<p class="muted">No weak notes right now.</p>';
+  // weak notes
+  const weakList = Object.values(weak).filter((v) => v.w > 0)
+    .filter((v) => skill === 'all' || (skill === 'ear' ? v.clef === 'ear' : skill === 'sight' ? v.clef !== 'ear' : false))
+    .sort((a, b) => b.w - a.w).slice(0, 16);
+  const rhythmWeak = loadWeakRhythms().filter((r) => r.w > 0);
+  $('#weakList').innerHTML = (weakList.length
+    ? `<div class="chips">${weakList.map((v) => `<span class="chip" title="missed ${v.misses || 0}×">${v.clef === 'ear' ? '🎧' : v.clef === 'treble' ? '𝄞' : '𝄢'} ${noteName(makeNote(v.note.letter, v.note.octave, v.note.acc))}<b>${v.w}</b></span>`).join('')}</div>`
+    : skill === 'rhythm' ? '' : '<p class="muted">No weak notes right now.</p>')
+    + ((skill === 'all' || skill === 'rhythm') && rhythmWeak.length ? `<p class="muted">🥁 ${rhythmWeak.length} rhythm pattern(s) waiting for a retry.</p>` : '');
 
+  // confusions
   const since = Date.now() - 30 * 864e5;
   const conf = new Map();
   for (const r of runs) {
     if (r.start < since) continue;
     for (const m of r.mistakes || []) {
-      const k = `${m.target} → ${m.played ?? 'timeout'}`;
+      if (m.kind === 'rhythm') continue;
+      const k = `${m.kind === 'ear' ? '🎧 ' : ''}${m.target} → ${m.played ?? 'timeout'}`;
       conf.set(k, (conf.get(k) || 0) + 1);
     }
   }
   const confs = [...conf.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
   $('#confList').innerHTML = confs.length
-    ? `<table><thead><tr><th>Shown → played (30 days)</th><th>Times</th></tr></thead><tbody>${confs.map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted">No mistakes recorded in the last 30 days.</p>';
+    ? `<table><thead><tr><th>Expected → played (30 days)</th><th>Times</th></tr></thead><tbody>${confs.map(([k, n]) => `<tr><td>${k}</td><td>${n}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">No note mistakes recorded in the last 30 days.</p>';
 
-  const recent = runs.slice(-10).reverse();
+  // recent runs
+  const icon = { sight: '🎼', ear: '🎧', rhythm: '🥁', review: '🔁' };
+  const recent = runs.slice(-12).reverse();
   $('#runList').innerHTML = recent.length
-    ? `<table><thead><tr><th>When</th><th>Setup</th><th>Score</th><th>Avg</th></tr></thead><tbody>${recent.map((r) => {
+    ? `<table><thead><tr><th>When</th><th>Exercise</th><th>Score</th><th>Detail</th></tr></thead><tbody>${recent.map((r) => {
       const d = new Date(r.start);
-      const st = r.settings || {};
-      const setup = `${r.mistakesOnly ? 'mistakes · ' : ''}${st.clef || ''} · ${st.notesCount || 1}${(st.notesCount || 1) > 1 ? (st.multiMode === 'chord' ? ' chord' : ' seq') : ''} · ${st.timeLimit ? st.timeLimit + 's' : '∞'}`;
-      return `<tr><td>${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</td><td>${setup}</td><td>${r.correct}/${r.rounds}</td><td>${fmtSec(r.avgMs)}</td></tr>`;
+      const when = `${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const detail = r.rhythm
+        ? (r.meanErr == null ? '' : `${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`)
+        : fmtSec(r.avgMs);
+      return `<tr><td>${when}${r.sessionId ? ' 📅' : ''}</td><td>${icon[r.type] || ''} ${r.type}</td><td>${r.correct}/${r.rounds}</td><td>${detail}</td></tr>`;
     }).join('')}</tbody></table>`
     : '<p class="muted">No runs yet — go practice!</p>';
 }
 $('#periodSeg').addEventListener('change', renderStats);
+$('#skillSeg').addEventListener('change', renderStats);
 
 // ---------- navigation ----------
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${b.dataset.view}`));
-  if (b.dataset.view === 'stats') renderStats();
-  if (b.dataset.view !== 'practice' && run) endRun();
-}));
+function showView(name) {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
+  document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${name}`));
+  if (name === 'stats') renderStats();
+  if (name !== 'practice') {
+    if (session && !session.paused) session.pause();
+    if (freeRun) stopFree();
+  }
+}
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
 
 // ---------- init ----------
 fillOctaveSelects();
 settingsToForm();
-setupKeyboardRange();
-updateKeyboardVisibility();
-updateMistakeBadge();
+defaultKeyboard();
+setRunning(false);
 if (!midi.webMidiSupported) $('#midiBtn').hidden = true;
 if (!midi.bluetoothSupported) $('#btBtn').title = 'Web Bluetooth needs Chrome on Android and an HTTPS address';
 midi.autoInit();
+updateWakeLock();
+
+// Debug/test hook (harmless): lets automated tests drive the app.
+window.noteTrainer = { get activeEx() { return activeEx; }, get session() { return session; }, routeNote, S };
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

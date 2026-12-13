@@ -1,0 +1,263 @@
+// Rhythm exercise: read (and optionally hear) a pattern, count-in, play it on any key; timing is scored.
+import { generatePattern, renderRhythm, onsets, patternLength, patternId, evaluate } from './rhythm.js';
+import { addRun, loadWeakRhythms, saveWeakRhythms } from './store.js';
+import { audio, click, tick, perfToAudio, stopAll } from './audio.js';
+
+export const weakRhythmCount = () => loadWeakRhythms().filter((r) => r.w > 0).length;
+
+function bumpWeakRhythm(pattern, delta) {
+  const list = loadWeakRhythms();
+  const id = patternId(pattern);
+  let e = list.find((x) => x.id === id);
+  if (!e && delta <= 0) return;
+  if (!e) list.push((e = { id, pattern, w: 0, misses: 0 }));
+  e.w = Math.max(0, Math.min(5, e.w + delta));
+  if (delta > 0) e.misses++;
+  e.last = Date.now();
+  saveWeakRhythms(list.filter((x) => x.w > 0 || Date.now() - (x.last || 0) < 30 * 864e5));
+}
+
+/**
+ * env: { S, ui, onEnd(record) }
+ * opts: { rounds (0 = endless), review: bool (replay failed patterns), sessionId }
+ */
+export class RhythmExercise {
+  constructor(env, opts = {}) {
+    this.S = env.S;
+    this.ui = env.ui;
+    this.onEnd = env.onEnd;
+    this.roundsLimit = opts.rounds ?? 0;
+    this.review = !!opts.review;
+    this.sessionId = opts.sessionId || null;
+    this.queue = this.review ? loadWeakRhythms().filter((r) => r.w > 0).sort((a, b) => b.w - a.w).map((r) => r.pattern) : null;
+    this.timers = [];
+    this.raf = 0;
+    this.ended = false;
+    this.stopping = false;
+    this.cur = null;
+    this.run = { start: Date.now(), rounds: 0, correct: 0, scores: [], errs: [], absErrs: [], mistakes: [] };
+  }
+
+  get type() { return 'rhythm'; }
+  get empty() { return this.review && this.queue.length === 0; }
+  keyboardRange() { return null; }
+
+  later(fn, at) {
+    this.timers.push(setTimeout(fn, Math.max(0, at - performance.now())));
+  }
+
+  clearTimers() {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    cancelAnimationFrame(this.raf);
+  }
+
+  start() {
+    audio();
+    this.next();
+  }
+
+  next() {
+    if (this.ended) return;
+    if (this.stopping || (this.roundsLimit > 0 && this.run.rounds >= this.roundsLimit)) return this.finish();
+    if (this.review && this.queue.length === 0) return this.finish();
+    const R = this.S.rhythm;
+    const pattern = this.review ? this.queue.shift() : generatePattern({ level: R.level, beats: R.beats, measures: R.measures });
+    const beatMs = 60000 / R.bpm;
+    const sixteenth = beatMs / 4;
+    const patMs = patternLength(pattern) * sixteenth;
+    const c = this.cur = { pattern, beatMs, sixteenth, patMs, taps: [], phase: 'read', done: false };
+    this.updateScore();
+    this.ui.kb.clearMarks();
+    this.ui.timer(null);
+    this.draw();
+
+    let t = performance.now() + 1500;
+    if (R.demo) {
+      this.ui.feedback('<span class="muted">Read the rhythm — it will play once first</span>');
+      c.demoStart = t;
+      this.schedulePattern(t, pattern, sixteenth, R.metronome);
+      this.later(() => this.phase('demo', c.demoStart), t);
+      t += patMs + beatMs;
+    } else {
+      this.ui.feedback('<span class="muted">Read the rhythm…</span>');
+    }
+    c.countStart = t;
+    for (let b = 0; b < pattern.beats; b++) {
+      const bt = t + b * beatMs;
+      click(perfToAudio(bt), b === 0);
+      this.later(() => !c.done && c === this.cur && this.ui.feedback(`<span class="count">${'●'.repeat(b + 1)}${'○'.repeat(pattern.beats - b - 1)}</span>`), bt);
+    }
+    c.playStart = t + pattern.beats * beatMs;
+    c.expected = onsets(pattern).map((e) => c.playStart + e.pos * sixteenth);
+    if (R.metronome) {
+      for (let b = 0; b < patternLength(pattern) / 4; b++) click(perfToAudio(c.playStart + b * beatMs), b % pattern.beats === 0, 0.35);
+    }
+    this.later(() => this.phase('count'), c.countStart);
+    this.later(() => this.phase('play', c.playStart), c.playStart - 60);
+    c.endAt = c.playStart + patMs + beatMs * 0.6;
+    this.later(() => this.evaluate(), c.endAt);
+  }
+
+  schedulePattern(t0, pattern, sixteenth, withClicks) {
+    for (const e of onsets(pattern)) tick(perfToAudio(t0 + e.pos * sixteenth), 0.6);
+    if (withClicks) {
+      for (let b = 0; b < patternLength(pattern) / 4; b++) click(perfToAudio(t0 + b * 4 * sixteenth), b % pattern.beats === 0, 0.25);
+    }
+  }
+
+  phase(name, cursorStart) {
+    const c = this.cur;
+    if (!c || c.done) return;
+    c.phase = name;
+    if (name === 'demo') this.ui.feedback('<span class="muted">🎧 Listen…</span>');
+    if (name === 'play') this.ui.feedback('<span class="go">Play!</span>');
+    cancelAnimationFrame(this.raf);
+    if (cursorStart != null) {
+      const loop = () => {
+        if (c.done || c.phase !== name) return;
+        const pos = (performance.now() - cursorStart) / c.sixteenth;
+        if (pos > patternLength(c.pattern)) return this.draw();
+        this.draw(null, pos);
+        this.raf = requestAnimationFrame(loop);
+      };
+      loop();
+    } else this.draw();
+  }
+
+  draw(result = null, cursor = null) {
+    const c = this.cur;
+    const opts = { cursor };
+    if (result) {
+      opts.states = result.res.map((r) => r.grade);
+      const toPos = (t) => (t - c.playStart) / c.sixteenth;
+      opts.taps = c.taps.map((t) => ({ pos: toPos(t), cls: result.extras.includes(t) ? 'extra' : 'hit' }))
+        .filter((x) => x.pos > -2 && x.pos < patternLength(c.pattern) + 4);
+    }
+    this.ui.staff(renderRhythm(c.pattern, opts));
+  }
+
+  handleNote(m, ts = performance.now()) {
+    const c = this.cur;
+    if (!c || c.done) return;
+    const t = ts - (this.S.rhythm.latency || 0);
+    if (t < c.playStart - c.beatMs * 0.5) return; // ignore taps during reading / demo / early count-in
+    c.taps.push(t);
+    this.ui.kb.mark(m, 'good');
+    setTimeout(() => this.ui.kb.clearMarks(), 120);
+  }
+
+  evaluate() {
+    const c = this.cur;
+    if (!c || c.done) return;
+    c.done = true;
+    cancelAnimationFrame(this.raf);
+    const r = evaluate(c.expected, c.taps, c.beatMs);
+    const run = this.run;
+    run.rounds++;
+    run.scores.push(r.score);
+    if (r.meanErr != null) { run.errs.push(r.meanErr); run.absErrs.push(r.meanAbsErr); }
+    if (r.pass) run.correct++;
+    if (this.review) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
+    else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
+    if (!r.pass) run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
+    this.ui.mistakesChanged?.();
+    this.draw(r);
+    this.updateScore();
+    this.ui.flash(r.pass);
+    const tend = r.meanErr == null ? '' : Math.abs(r.meanErr) < 20 ? ' · right on the beat' : ` · ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
+    if (r.pass) this.ui.feedback(`<span class="ok">✓ ${r.score}%${tend}</span>`);
+    else {
+      const bits = [];
+      if (r.miss) bits.push(`${r.miss} missed`);
+      if (r.extra) bits.push(`${r.extra} extra`);
+      this.ui.feedback(`<span class="bad">✗ ${bits.join(', ')}${tend}</span>`);
+    }
+    this.timers.push(setTimeout(() => this.next(), r.pass ? 1600 : 2600));
+  }
+
+  updateScore() {
+    const r = this.run;
+    const label = this.roundsLimit > 0 ? `${Math.min(r.rounds + 1, this.roundsLimit)} / ${this.roundsLimit}` : `#${r.rounds + 1}`;
+    this.ui.score({ label, ok: r.correct, bad: r.rounds - r.correct, streak: null });
+  }
+
+  stopAfterCurrent() {
+    this.stopping = true;
+    if (!this.cur || this.cur.done) {
+      this.clearTimers();
+      this.finish();
+    }
+  }
+
+  stop() {
+    return this.finish();
+  }
+
+  finish() {
+    if (this.ended) return this.record;
+    this.ended = true;
+    this.clearTimers();
+    stopAll();
+    const r = this.run;
+    const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    this.record = {
+      id: r.start, type: this.review ? 'review' : 'rhythm', rhythm: true, start: r.start, end: Date.now(),
+      rounds: r.rounds, correct: r.correct, avgScore: avg(r.scores), meanErr: avg(r.errs), meanAbsErr: avg(r.absErrs),
+      avgMs: null, mistakes: r.mistakes, sessionId: this.sessionId, settings: { ...this.S.rhythm },
+    };
+    if (r.rounds > 0) addRun(this.record);
+    this.onEnd?.(this.record);
+    return this.record;
+  }
+}
+
+/** Measure input latency: play along with 8 clicks; returns median offset (ms). */
+export class LatencyCalibration {
+  constructor(env) {
+    this.ui = env.ui;
+    this.onEnd = env.onEnd;
+    this.taps = [];
+    this.timers = [];
+    this.ended = false;
+  }
+  get type() { return 'calibration'; }
+  keyboardRange() { return null; }
+  start() {
+    audio();
+    const beat = 60000 / 80;
+    const t0 = performance.now() + 1200;
+    this.clicks = [];
+    this.ui.staff('<div class="ear-placeholder">⏱</div>');
+    this.ui.feedback('<span class="muted">Listen to 4 clicks, then play any key exactly on the next 8 clicks</span>');
+    for (let i = 0; i < 12; i++) {
+      const t = t0 + i * beat;
+      click(perfToAudio(t), i % 4 === 0);
+      if (i >= 4) this.clicks.push(t);
+      this.timers.push(setTimeout(() => this.ui.feedback(`<span class="count">${i < 4 ? 'Get ready ' + (i + 1) : 'Play! ' + (i - 3) + ' / 8'}</span>`), t - performance.now()));
+    }
+    this.timers.push(setTimeout(() => this.finish(), t0 + 12 * beat - performance.now()));
+  }
+  handleNote(m, ts = performance.now()) {
+    this.taps.push(ts);
+  }
+  stopAfterCurrent() { this.stop(); }
+  stop() {
+    this.timers.forEach(clearTimeout);
+    stopAll();
+    if (!this.ended) { this.ended = true; this.onEnd?.(null); }
+  }
+  finish() {
+    if (this.ended) return;
+    this.ended = true;
+    const offs = [];
+    for (const c of this.clicks) {
+      let best = null;
+      for (const t of this.taps) if (best == null || Math.abs(t - c) < Math.abs(best - c)) best = t;
+      if (best != null && Math.abs(best - c) < 300) offs.push(best - c);
+    }
+    offs.sort((a, b) => a - b);
+    const result = offs.length >= 5 ? Math.round(offs[Math.floor(offs.length / 2)]) : null;
+    this.onEnd?.({ latency: result, n: offs.length });
+  }
+}

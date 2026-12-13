@@ -26,44 +26,82 @@
   <main>
     <!-- PRACTICE -->
     <section id="view-practice" class="view">
+      <div id="home">
+        <button id="dailyBtn" type="button" class="daily-card">
+          <span class="dc-left">
+            <span class="dc-title">Daily practice</span>
+            <span class="dc-sub" id="dailySub">15 min</span>
+          </span>
+          <span class="dc-status" id="dailyStatus"></span>
+        </button>
+        <div class="seg ex-seg" role="radiogroup" aria-label="Exercise">
+          <label><input type="radio" name="ex" value="sight" checked><span>🎼 Sight reading</span></label>
+          <label><input type="radio" name="ex" value="ear"><span>🎧 Ear</span></label>
+          <label><input type="radio" name="ex" value="rhythm"><span>🥁 Rhythm</span></label>
+        </div>
+        <div class="controls">
+          <button id="startBtn" type="button" class="primary">Start</button>
+          <button id="mistakesBtn" type="button">Retry mistakes <span id="mistakeCount" class="badge">0</span></button>
+        </div>
+      </div>
+
+      <div id="sessionBar" class="session-bar" hidden>
+        <div class="sb-row">
+          <span id="sbPart" class="sb-part"></span>
+          <span id="sbLeft" class="sb-left"></span>
+          <button id="pauseBtn" type="button" class="small">Pause</button>
+          <button id="quitBtn" type="button" class="small ghost">Quit</button>
+        </div>
+        <div class="sb-progress"><div id="sbProg"></div></div>
+      </div>
+
       <div class="scorebar">
         <span id="sbRound">Ready</span>
         <span><b class="ok" id="sbOk">0</b> ✓ · <b class="bad" id="sbBad">0</b> ✗</span>
-        <span>Streak <b id="sbStreak">0</b></span>
+        <span id="sbStreakWrap">Streak <b id="sbStreak">0</b></span>
       </div>
       <div class="timer"><div id="timerFill"></div></div>
       <div id="paper" class="paper">
         <div id="staff" class="staff"></div>
-        <div id="feedback" class="feedback">Press <b>Start</b>, then play the note(s) you see.</div>
+        <div id="feedback" class="feedback">Pick an exercise and press <b>Start</b> — or do your <b>Daily practice</b>.</div>
+        <div id="actions" class="actions"></div>
       </div>
-      <div class="controls">
-        <button id="startBtn" type="button" class="primary">Start</button>
-        <button id="mistakesBtn" type="button">Practice mistakes <span id="mistakeCount" class="badge">0</span></button>
+      <div id="runControls" class="controls" hidden>
+        <button id="stopBtn" type="button">Stop</button>
       </div>
       <div id="keyboardWrap" class="kb-wrap">
         <div id="keyboard" class="keyboard"></div>
       </div>
+      <button id="tapPad" type="button" class="tap-pad" hidden>TAP</button>
     </section>
 
     <!-- SETTINGS -->
     <section id="view-settings" class="view" hidden>
       <form id="settingsForm" class="settings" onsubmit="return false">
         <fieldset>
-          <legend>Timing</legend>
-          <label>Time to respond <output id="timeLimitOut"></output>
-            <input type="range" name="timeLimit" min="0" max="30" step="0.5">
-          </label>
+          <legend>📅 Daily practice</legend>
+          <p class="hint">Minutes for each part (0 skips it). Total: <b id="dailyTotal"></b></p>
+          <label>🎼 Sight reading <output data-for="daily.sight" data-fmt="min"></output>
+            <input type="range" name="daily.sight" min="0" max="15" step="1"></label>
+          <label>🎧 Ear training <output data-for="daily.ear" data-fmt="min"></output>
+            <input type="range" name="daily.ear" min="0" max="15" step="1"></label>
+          <label>🥁 Rhythm <output data-for="daily.rhythm" data-fmt="min"></output>
+            <input type="range" name="daily.rhythm" min="0" max="15" step="1"></label>
+          <label>🔁 Retry mistakes <output data-for="daily.review" data-fmt="min"></output>
+            <input type="range" name="daily.review" min="0" max="10" step="1"></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>🎼 Sight reading</legend>
+          <label>Time to respond <output data-for="timeLimit" data-fmt="sec"></output>
+            <input type="range" name="timeLimit" min="0" max="30" step="0.5"></label>
           <p class="hint">0 = no time limit.</p>
-          <label>Prompts per run
+          <label>Prompts per run (outside daily practice)
             <select name="rounds">
               <option value="10">10</option><option value="20">20</option><option value="30">30</option>
               <option value="50">50</option><option value="100">100</option><option value="0">Endless</option>
             </select>
           </label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Clef &amp; octaves</legend>
           <div class="seg" role="radiogroup">
             <label><input type="radio" name="clef" value="treble"><span>𝄞 Treble</span></label>
             <label><input type="radio" name="clef" value="bass"><span>𝄢 Bass</span></label>
@@ -71,43 +109,88 @@
           </div>
           <div class="range-row" data-clef="treble">
             <span>Treble octaves</span>
-            <select name="treble.lo"></select> <span>to</span> <select name="treble.hi"></select>
+            <select name="treble.lo" class="oct"></select> <span>to</span> <select name="treble.hi" class="oct"></select>
           </div>
           <div class="range-row" data-clef="bass">
             <span>Bass octaves</span>
-            <select name="bass.lo"></select> <span>to</span> <select name="bass.hi"></select>
+            <select name="bass.lo" class="oct"></select> <span>to</span> <select name="bass.hi" class="oct"></select>
           </div>
-          <p class="hint">Octave 4 starts at middle C (C4). Range runs from C of the low octave to B of the high one.</p>
-          <label class="check"><input type="checkbox" name="accidentals"> Include sharps &amp; flats</label>
-          <label class="check"><input type="checkbox" name="strictOctave"> Octave must match exactly</label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Notes per prompt</legend>
-          <label>How many notes <output id="notesCountOut"></output>
-            <input type="range" name="notesCount" min="1" max="6" step="1">
-          </label>
+          <p class="hint">Octave 4 starts at middle C (C4).</p>
+          <label>Notes per prompt <output data-for="notesCount"></output>
+            <input type="range" name="notesCount" min="1" max="6" step="1"></label>
           <div class="seg" role="radiogroup">
             <label><input type="radio" name="multiMode" value="chord"><span>Together (chord)</span></label>
             <label><input type="radio" name="multiMode" value="sequence"><span>In order</span></label>
           </div>
+          <label class="check"><input type="checkbox" name="accidentals"> Include sharps &amp; flats</label>
+          <label class="check"><input type="checkbox" name="strictOctave"> Octave must match exactly</label>
+          <label class="check"><input type="checkbox" name="showNames"> Show note names (learning aid)</label>
         </fieldset>
 
         <fieldset>
-          <legend>Mistakes</legend>
+          <legend>🎧 Ear training</legend>
+          <p class="hint">The app plays a note — find it and play the same note on the piano.</p>
+          <label>Time to respond <output data-for="ear.timeLimit" data-fmt="sec"></output>
+            <input type="range" name="ear.timeLimit" min="0" max="30" step="1"></label>
+          <div class="range-row">
+            <span>Octaves</span>
+            <select name="ear.lo" class="oct"></select> <span>to</span> <select name="ear.hi" class="oct"></select>
+          </div>
+          <label>Notes per prompt <output data-for="ear.notesCount"></output>
+            <input type="range" name="ear.notesCount" min="1" max="5" step="1"></label>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="ear.multiMode" value="sequence"><span>Melody (in order)</span></label>
+            <label><input type="radio" name="ear.multiMode" value="chord"><span>Together (chord)</span></label>
+          </div>
+          <label class="check"><input type="checkbox" name="ear.accidentals"> Include black keys</label>
+          <label class="check"><input type="checkbox" name="ear.strictOctave"> Octave must match exactly</label>
+          <label class="check"><input type="checkbox" name="ear.reference"> Play reference C4 before each prompt</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>🥁 Rhythm</legend>
+          <p class="hint">Read the rhythm, listen to the count-in, then play it on any key (or the TAP pad).</p>
+          <label>Tempo <output data-for="rhythm.bpm" data-fmt="bpm"></output>
+            <input type="range" name="rhythm.bpm" min="40" max="160" step="5"></label>
+          <label>Level
+            <select name="rhythm.level">
+              <option value="1">1 · Quarter, half &amp; whole notes</option>
+              <option value="2">2 · + eighth notes &amp; quarter rests</option>
+              <option value="3">3 · + dotted rhythms &amp; eighth rests</option>
+              <option value="4">4 · + sixteenth notes</option>
+            </select>
+          </label>
+          <div class="range-row">
+            <span>Time signature</span>
+            <select name="rhythm.beats"><option value="4">4/4</option><option value="3">3/4</option></select>
+            <span>Measures</span>
+            <select name="rhythm.measures"><option value="1">1</option><option value="2">2</option></select>
+          </div>
+          <label class="check"><input type="checkbox" name="rhythm.demo"> Play the rhythm once before I play (listening)</label>
+          <label class="check"><input type="checkbox" name="rhythm.metronome"> Metronome clicks while I play</label>
+          <div class="range-row">
+            <span>Input latency <b id="latencyOut"></b></span>
+            <button type="button" id="calibrateBtn" class="small">Calibrate</button>
+            <button type="button" id="latencyResetBtn" class="small ghost">Reset</button>
+          </div>
+          <p class="hint">Calibrate once with the piano connected so Bluetooth delay doesn't count as "late".</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>🔁 Mistakes</legend>
           <label class="check"><input type="checkbox" name="retryMistakes"> Repeat missed notes later in the same run</label>
           <label class="check"><input type="checkbox" name="focusMistakes"> Show weak notes more often</label>
         </fieldset>
 
         <fieldset>
-          <legend>Display</legend>
-          <label class="check"><input type="checkbox" name="showNames"> Show note names (learning aid)</label>
+          <legend>⚙️ General</legend>
+          <label class="check"><input type="checkbox" name="keepAwake"> Keep the screen on while the app is open</label>
           <label class="check"><input type="checkbox" name="alwaysKeyboard"> Always show on-screen keyboard</label>
           <label class="check"><input type="checkbox" name="sound"> Sound for on-screen keyboard</label>
         </fieldset>
 
         <fieldset>
-          <legend>Data</legend>
+          <legend>💾 Data</legend>
           <p class="hint">History is stored in this browser only. Export a backup to move it to another device.</p>
           <div class="btn-row">
             <button type="button" id="exportBtn">Export backup</button>
@@ -120,6 +203,23 @@
 
     <!-- PROGRESS -->
     <section id="view-stats" class="view" hidden>
+      <div class="card coach">
+        <h2>🧑‍🏫 Coach</h2>
+        <div id="coachList"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Practice calendar</h2>
+          <span class="muted small-text" id="streakText"></span>
+        </div>
+        <div id="heat"></div>
+      </div>
+      <div class="seg small skill-seg" id="skillSeg">
+        <label><input type="radio" name="skill" value="all" checked><span>All</span></label>
+        <label><input type="radio" name="skill" value="sight"><span>Sight</span></label>
+        <label><input type="radio" name="skill" value="ear"><span>Ear</span></label>
+        <label><input type="radio" name="skill" value="rhythm"><span>Rhythm</span></label>
+      </div>
       <div class="tiles" id="tiles"></div>
       <div class="card">
         <div class="card-head">
@@ -131,7 +231,7 @@
           </div>
         </div>
         <div id="chart"></div>
-        <p class="legend"><i class="lg-acc"></i> accuracy <i class="lg-vol"></i> notes played</p>
+        <p class="legend"><i class="lg-acc"></i> accuracy <i class="lg-vol"></i> prompts played</p>
         <div id="periodTable"></div>
       </div>
       <div class="card">

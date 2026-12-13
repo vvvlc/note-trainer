@@ -1,0 +1,492 @@
+# Note Trainer — Product & Technical Specification
+
+Version 2.0 · 2026-12-13
+
+This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
+
+---
+
+## 1. Purpose
+
+Note Trainer is a practice companion for an adult piano learner. It trains three skills:
+
+1. **Sight reading:** see a note (or chord or short melody) on a staff and play it on the piano quickly.
+2. **Ear (listening):** hear a note (or chord or melody) and play the same pitch(es).
+3. **Rhythm:** read a rhythm, optionally hear it, and play it in time with a metronome.
+
+It also **tracks growth over time** (daily, weekly and monthly). It **remembers every mistake** and brings it back until it is fixed. A **coach** turns the history into concrete suggestions.
+
+The core habit is a **timeboxed daily session** (15 minutes by default). It covers each skill in turn and ends by retrying the day's mistakes.
+
+### 1.1 Target setup
+
+| Item | Value |
+|---|---|
+| Device | Android phone on the piano's music stand |
+| Browser | Chrome for Android (current) |
+| Piano | Roland HP704 (Bluetooth LE MIDI). Any BLE-MIDI or USB-MIDI keyboard should work |
+| Fallback | On-screen piano keyboard (and a TAP pad for rhythm) when no piano is connected |
+| Hosting | Static files over HTTPS (GitHub Pages: `https://vvvlc.github.io/note-trainer/`) |
+
+### 1.2 Principles
+
+- **No backend, no account.** Everything runs in the browser, and data stays on the device (with export/import).
+- **No build step.** Plain HTML, CSS and ES modules, so it can be edited and deployed by copying files.
+- **Installable and offline.** It's a PWA: manifest plus service worker.
+- **Phone-first.** Big touch targets, readable at arm's length, works in portrait and landscape.
+- **Honest feedback.** Show the correct answer right after a mistake, both visually and (for ear training) audibly.
+
+---
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| Prompt | One question: the note(s) or rhythm the user must play |
+| Run | A sequence of prompts of one exercise type, saved as one history record |
+| Daily session | A timeboxed sequence of parts (sight → ear → rhythm → review), which creates several runs plus one daily record |
+| Weak note | A note with a positive mistake weight, more likely to appear and eligible for review |
+| Weak rhythm | A rhythm pattern the user failed, queued for retry |
+| MIDI number | 60 = middle C (C4); 69 = A4 = 440 Hz |
+| Octave n | C*n* … B*n* (scientific pitch notation) |
+
+---
+
+## 3. Screens
+
+There are three tabs in a bottom navigation bar: **Practice**, **Settings** and **Progress**. A header shows the app name, the connection status pill (grey "No piano" or green with the device name), a **Bluetooth** button and a **MIDI** button. The MIDI button is hidden when Web MIDI is unavailable.
+
+### 3.1 Practice tab: idle
+
+- **Daily practice card** (a large gradient button):
+  - title "Daily practice"
+  - total minutes and the icons of the enabled parts (🎼 🎧 🥁 🔁)
+  - status on the right: "Start ▶" or "✓ Done today", with the 🔥 streak
+- **Exercise selector:** a segmented control with 🎼 Sight reading / 🎧 Ear / 🥁 Rhythm.
+- **Start** (runs the selected exercise freely) and **Retry mistakes** (with a red badge counting weak notes plus weak rhythms).
+- A score bar ("Ready", ✓ count, ✗ count, streak) and a timer bar.
+- The **paper card** (cream background, dark ink in both themes) holds:
+  - the staff/notation area
+  - a feedback line
+  - an actions row for context buttons (Replay, Start now, Resume)
+- The on-screen keyboard or the TAP pad (see 3.4).
+
+### 3.2 Practice tab: running
+
+- The home controls are hidden. A free run shows a **Stop** button.
+- A daily session shows the **session bar** instead:
+  - icon, part name and step ("🎼 Sight reading · 1/4")
+  - time left in the part (m:ss; "finishing…" once the time is up)
+  - **Pause/Resume** and **Quit** (with confirmation)
+  - a progress bar for the whole session
+
+### 3.3 Feedback conventions
+
+- Correct: a green flash of the paper and "✓ 1.3 s".
+- Wrong: a red flash, "✗ You played A5 — it was G5", the played note drawn as a faded red notehead next to the target, the target drawn red, the names revealed, and the correct keys highlighted (yellow) on the on-screen keyboard.
+- Timeout: "⏱ Time's up — G5".
+- End of a free run: a summary with the big percentage, correct/total, average response time and best streak. Rhythm shows the average score and the early/late tendency instead.
+
+### 3.4 Input surfaces
+
+- **On-screen keyboard:**
+  - shown when no piano is connected, or when "Always show on-screen keyboard" is on
+  - the range covers whole octaves (C…B) around the current exercise's notes
+  - scrolls horizontally, with the scroll centred on the range
+  - white keys 40 px wide, black keys 26 px; C keys labelled (C4, C5, …)
+  - pressing a key plays a synth tone (unless sound is off, or during rhythm)
+- **TAP pad:** a large dashed button replaces the keyboard during rhythm exercises and latency calibration when no piano is connected. Any piano key also works as a tap.
+
+### 3.5 Settings tab
+
+Settings are grouped into fieldsets. Every change saves immediately; there's no Save button. See section 8 for the full list and defaults.
+
+### 3.6 Progress tab
+
+From top to bottom:
+
+1. **Coach card:** a list of tips, each with an icon and text, some with a one-tap action button that changes a setting (section 7).
+2. **Practice calendar:** the last 28 days as a Monday-first grid. Cell shade shows minutes practised (0, <5, <10, <15, ≥15). A ✓ and green border mark days with a completed daily session. The header shows the 🔥 streak.
+3. **Skill filter:** All / Sight / Ear / Rhythm. It applies to everything below.
+4. **Tiles:** Today, This week and This month, each showing accuracy %, prompt count and minutes.
+5. **Accuracy chart:**
+   - Daily (last 14 days), Weekly (last 12 weeks, Monday start) or Monthly (last 12 months).
+   - Bars show accuracy %, with a faint background bar for volume (prompts).
+   - A table below lists the non-empty buckets: runs, prompts, accuracy, minutes.
+6. **Weakest notes:** chips showing a clef icon (𝄞, 𝄢 or 🎧), the note name and the weight. Also a count of rhythm patterns waiting for a retry.
+7. **Common confusions:** "expected → played" pairs from the last 30 days, with counts ("timeout" when nothing was played).
+8. **Recent runs:** the last 12, with time, a 📅 mark if part of a daily session, exercise type, score, and detail (average response time, or rhythm timing tendency).
+
+---
+
+## 4. Exercises
+
+### 4.1 Sight reading
+
+**Prompt generation**
+
+- Clef: treble, bass, or both. With both, each prompt picks a clef at random.
+- Note pool for each clef: every natural note from C of the low octave to B of the high octave. If accidentals are on, it also includes C♯ D♯ F♯ G♯ A♯ and D♭ E♭ G♭ A♭ B♭. E♯, B♯, C♭ and F♭ are never used.
+- Weight of a note = `1 + 3 × weakWeight(note)` when "Show weak notes more often" is on, otherwise 1.
+- The first ("anchor") note is a weighted random pick. It avoids the previous prompt's notes when possible.
+- **N notes, together (chord):**
+  - Add notes from a weighted shuffle of the pool.
+  - Skip any note that has the same MIDI number or the same staff position (letter and octave) as a chosen note.
+  - Keep the total span ≤ 12 semitones (one hand).
+  - Sort low to high.
+- **N notes, in order (sequence):**
+  - Weighted picks, with no immediate repeats.
+  - The anchor is placed at a random position.
+- **In-run retry:** a note answered wrong is queued to come back 3 prompts later in the same run, once, when "Repeat missed notes" is on. A due retry note becomes the next anchor.
+
+**Answer matching**
+
+- "Octave must match" on: the played MIDI number must equal the target's. Off: the pitch class must match (MIDI mod 12).
+- **Chord:** each note-on marks the first un-hit matching target. Re-pressing an already-hit note is ignored. Any other note is wrong; the mistake is attributed to the closest un-hit target. The prompt is solved when every target is hit.
+- **Sequence:** the next expected note must match, otherwise it's wrong. The current note is drawn in the accent colour and hit notes in green.
+- Note-offs and velocity are ignored. A note-on with velocity 0 counts as a note-off.
+
+**Timing**
+
+- The time limit is per prompt (0.5–30 s, or 0 = none). A bar shrinks and turns red in the last 25%.
+- Response time is measured from when the prompt is shown until it is solved.
+
+**After each prompt**
+
+- Correct: wait 450 ms, then the next prompt.
+- Wrong or timeout: wait 1900 ms with the answer shown.
+
+### 4.2 Ear training ("play the note you hear")
+
+- The pool is every MIDI note in the configured octaves: naturals only, or all 12 pitch classes with "Include black keys" (spelled with sharps).
+- Before the first prompt the staff shows 🎧, with the text "Listen… then play the same note" and a **🔊 Replay** button.
+- Playback through the Web Audio synth:
+  - Optional reference C4 first (1.0 s, then a 1.1 s gap), not repeated on replay.
+  - Melody mode: notes 0.7 s apart.
+  - Chord mode: all notes together.
+- The response timer starts **after playback ends**. Notes played earlier still count.
+- Matching works as in sight reading, with its own settings (time limit, octave strictness, number of notes, melody or chord).
+- After the answer, the notes are revealed on a staff with their names. The clef is treble if the average MIDI ≥ 60, otherwise bass.
+- On a mistake, the correct notes are played again automatically so the ear hears the answer.
+- Ear mistakes are stored as weak notes with the clef `ear`, keyed by the sharp spelling.
+
+### 4.3 Rhythm
+
+**Pattern model**
+
+- Durations are in sixteenth-note units: 1=16th, 2=8th, 3=dotted 8th, 4=quarter, 6=dotted quarter, 8=half, 12=dotted half, 16=whole.
+- A pattern is `{ beats: 3|4, measures: 1|2, cells: [{ pos, ev: [[duration, isRest], …] }] }`. Each cell starts on a beat.
+- The cell vocabulary unlocks by level (weights in brackets):
+
+| Level | Cells added |
+|---|---|
+| 1 | quarter (5), half (2), whole (1) |
+| 2 | quarter rest (2), two eighths (4) |
+| 3 | dotted quarter + eighth (2), eighth rest + eighth (2), dotted half (1), half rest (1) |
+| 4 | four 16ths (3), eighth + two 16ths (2), two 16ths + eighth (2), dotted eighth + 16th (2) |
+
+- Placement rules:
+  - Whole and dotted-half cells only at the start of a measure.
+  - Half-length cells in 4/4 only on beats 1 or 3; in 3/4 on any beat where they fit.
+  - Cells never cross a bar line.
+- Cells introduced at the current level get double weight. A pattern must have at least 2 onsets and more than one cell, otherwise it is regenerated.
+
+**Notation (SVG, single-line staff)**
+
+- Time signature as two stacked serif numbers. Bar lines, and a final double bar.
+- Grey beat numbers under each beat.
+- Spacing: each event gets width `20 + 8.5 × duration`, plus 22 px at each bar line.
+- Noteheads: filled for quarter and shorter, hollow for half and whole. Stems up, except whole notes. Augmentation dot for durations 3, 6 and 12.
+- Beams: a cell of two or more notes with no rests, all ≤ dotted 8th, is beamed.
+  - The primary beam spans the cell.
+  - A secondary beam connects consecutive 16ths.
+  - A lone 16th gets a stub pointing toward its neighbour.
+  - Unbeamed eighth and 16th notes get one or two flags.
+- Rests use the SMuFL/Unicode glyphs 𝄻 𝄼 𝄽 𝄾 (font: Noto Music).
+- During play, a vertical accent-coloured cursor moves through the pattern.
+- After scoring, noteheads are coloured: green = good, amber = ok, red = miss. Small triangles under the line mark each tap (blue = matched, red = extra).
+
+**Flow for one pattern** (beat = 60000 / BPM ms)
+
+1. Show the pattern for 1.5 s ("Read the rhythm…").
+2. If "Play the rhythm once before I play" is on, play it with a wood-block tick (and quiet clicks), showing "🎧 Listen…" and the moving cursor, then pause for one beat.
+3. Count-in: one measure of clicks, accented on beat 1. The feedback shows ●○○○ → ●●○○ ….
+4. Play: shows "Play!" and the cursor; metronome clicks continue if enabled.
+5. Score at pattern end + 0.6 beat.
+
+**Input**
+
+- Any MIDI note-on, an on-screen key or the TAP pad counts as a tap. Only the onset time matters (MIDI event `timeStamp` when available).
+- Taps earlier than half a beat before play starts are ignored.
+- Each tap time is corrected by the calibrated input latency: `tap − latency`.
+
+**Scoring**
+
+- Expected onset times: `playStart + pos × (beat / 4)` for each non-rest event.
+- Windows: good = max(45 ms, 10% of a beat); ok = max(90 ms, 20% of a beat).
+- Greedy matching: for each expected onset in order, take the nearest unused tap within the ok window and grade it good or ok; otherwise it's a miss. Unused taps are extras.
+- `score = max(0, round(100 × (good + 0.6 × ok − 0.5 × extras) / expected))`.
+- `pass = (miss == 0 && extras == 0)`.
+- Timing tendency = the mean signed error of matched taps (positive = late).
+- Feedback: "✓ 92% · 23 ms late", "right on the beat" when |mean| < 20 ms, or "✗ 1 missed, 2 extra · …".
+- Next pattern after 1.6 s (pass) or 2.6 s (fail).
+- Failed patterns go into the weak-rhythm list (weight +2, max 5). In review mode a pass is −1 and a fail +1. Entries with weight 0 older than 30 days are pruned.
+
+**Latency calibration** (Settings → Rhythm → Calibrate)
+
+- 12 clicks at 80 BPM: 4 to get ready, then the user plays along with 8.
+- For each of those 8 clicks, take the nearest tap within 300 ms.
+- With at least 5 matches, the median offset is saved as `rhythm.latency` (clamped to −150…400 ms).
+
+### 4.4 Retry mistakes (review)
+
+- **Notes:** the pool is every weak note (weight > 0), grouped by clef. The `ear` group uses ear prompts; treble and bass use sight prompts. Always 1 note per prompt, using each group's time limit and octave rule.
+- **Rhythms:** weak patterns replayed in order of weight, highest first.
+- Free "Retry mistakes" button: up to 5 weak rhythms, then up to `min(20, 2 × weakNoteCount)` note prompts. Stop ends both steps.
+
+### 4.5 Weak-note weights
+
+| Event | Weight change |
+|---|---|
+| Mistake (wrong key or timeout) | +2, capped at 10; misses counter +1 |
+| Correct answer of a prompt containing the note | −1, floored at 0 |
+
+Keys: `treble:C♯5`, `bass:E♭3`, `ear:F♯4`.
+
+---
+
+## 5. Daily session (timebox)
+
+- Default parts: sight reading 6 min, ear 4 min, rhythm 3 min, retry mistakes 2 min (15 min total). Each is configurable from 0 to 15 min (review up to 10); 0 skips the part.
+- **Before each part:** an intro card (icon, part name, minutes, "part i of n"), a 3-second countdown and a **Start now** button.
+- **During a part:** the exercise runs endlessly. A part's clock only advances while an exercise is running; intros, pauses and backgrounding don't count.
+- **When the part's time is up:** the prompt in progress finishes normally, then the session moves to the next part. A prompt is never cut off.
+- **Review part:**
+  1. If there are weak rhythms, retry up to 3 of them first.
+  2. Then, if time remains (> 5 s) and weak notes exist, retry weak notes until time is up.
+  3. If nothing is weak, show "🎉 No mistakes to review" and finish.
+- **Pause:** the current exercise stops, its partial run is saved, and the part clock freezes. Resume starts a fresh exercise for the rest of the part. Leaving the tab or switching app **pauses automatically**.
+- **Quit:** after confirmation, the session is saved as incomplete.
+- **End:** a summary card (🏆 "Daily practice complete!", the streak, and a table of part / minutes / correct / accuracy).
+- The daily record is saved after every part, so a crash keeps the progress.
+- **Streak:** consecutive days with a completed session, ending today, or yesterday if today isn't done yet.
+
+---
+
+## 6. Piano connection
+
+### 6.1 Bluetooth LE MIDI (primary)
+
+- Uses `navigator.bluetooth.requestDevice({ filters: [{ services: ['03b80e5a-ede8-4b33-a751-6ce34ec4c700'] }] })`.
+- Connect GATT, then subscribe to notifications on the characteristic `7772e5db-3868-4112-a1a9-f2669d106bf3`.
+- **BLE-MIDI packet parser:**
+  - Byte 0 is a header.
+  - Each byte with bit 7 set is a timestamp byte. The byte after it is a status byte (bit 7 set) or running-status data.
+  - Real-time bytes (≥ 0xF8) are skipped without changing the running status.
+  - SysEx (0xF0 … 0xF7) and system-common data are skipped, even across packets.
+  - Channel messages 0xC0 and 0xD0 have 1 data byte; the others have 2.
+  - Example: `80 81 90 3C 64 40 5A 82 FE 83 80 3C 00` → `[90 3C 64] [90 40 5A] [80 3C 00]`.
+- On `gattserverdisconnected`: update the status, then try to reconnect 5 times with back-off (1, 2, 3, 4 and 5 s).
+- The piano must not be "paired" as an audio device for this. The Chrome chooser connects directly. On the HP704, Bluetooth is turned on in the Function menu.
+
+### 6.2 Web MIDI (secondary)
+
+- `navigator.requestMIDIAccess()` listens to every input, and `onstatechange` rebinds inputs.
+- Covers USB-OTG cables and devices already connected through Android's MIDI service.
+- If MIDI permission was granted before, it is initialised silently at startup.
+
+### 6.3 Events
+
+- Only note-on with velocity > 0 is used. The event carries `{ midi, velocity, ts }`, where `ts` is on the `performance.now()` timeline.
+- Notes are routed to the active exercise. With no exercise running, the key is highlighted and "You played X" is shown.
+
+---
+
+## 7. Coach
+
+Tips are recomputed every time the Progress tab opens. The rules are evaluated in order; "last 7 days" means runs that started in the last 7×24 h.
+
+| Rule | Condition | Tip / action |
+|---|---|---|
+| Welcome | no runs at all | Explain the daily practice (only tip) |
+| Daily status | today not done | "Keep your N-day streak alive" |
+| Daily status | today done | "🔥 Streak: N days" |
+| Growth | per skill: ≥ 10 prompts this week and last week, and accuracy differs by ≥ 5 points | 📈/📉 "Sight reading: 88% this week vs 79% last week" |
+| Sight: speed up | ≥ 30 prompts, accuracy ≥ 92%, avg time < 50% of limit, limit > 1.5 s | Action: limit → 75% of current (0.5 s steps, min 1 s) |
+| Sight: more notes | accuracy ≥ 92% and limit ≤ 1.5 s | Action: notes per prompt +1 (up to 3) |
+| Sight: slow down | accuracy < 70% | Action: limit +2 s |
+| Clef balance | both clefs ≥ 15 prompts, accuracy gap ≥ 10 points | Action: practise the weaker clef |
+| Add bass clef | treble only, ≥ 40 prompts, ≥ 85% | Action: use both clefs |
+| Weak notes | any | Lists the top 4 |
+| Ear: harder | ≥ 20 prompts, ≥ 90% | In order: add black keys → widen range by 1 octave → notes +1 (melody) |
+| Ear: easier | < 60% and no reference | Action: turn on reference C |
+| Rhythm timing | ≥ 8 patterns, mean error ≥ 35 ms | "You tend to play N ms late/early", with advice and a pointer to calibration |
+| Rhythm: harder | pass rate ≥ 85% | Action: level +1, or tempo +10 at level 4 |
+| Rhythm: easier | pass rate < 50% and tempo > 50 | Action: tempo −10 |
+| Rhythm retries | weak patterns exist | "N pattern(s) queued for retry" |
+
+Action buttons change the settings, save them, refresh the Settings form and disable themselves.
+
+---
+
+## 8. Settings (with defaults)
+
+| Path | Default | Range / values |
+|---|---|---|
+| `daily.sight` / `daily.ear` / `daily.rhythm` / `daily.review` | 6 / 4 / 3 / 2 | 0–15 min (review 0–10) |
+| `timeLimit` | 5 | 0–30 s, step 0.5 (0 = none) |
+| `rounds` | 20 | 10, 20, 30, 50, 100, 0 (endless). Free runs only; rhythm free runs are 10 patterns unless endless |
+| `clef` | treble | treble, bass, mixed |
+| `treble.lo` / `treble.hi` | 4 / 5 | octaves 1–7, lo ≤ hi enforced |
+| `bass.lo` / `bass.hi` | 2 / 3 | octaves 1–7 |
+| `notesCount` | 1 | 1–6 |
+| `multiMode` | chord | chord, sequence (disabled when notesCount = 1) |
+| `accidentals` | false | |
+| `strictOctave` | true | |
+| `showNames` | false | names under the staff (sight reading) |
+| `ear.timeLimit` | 10 | 0–30 s |
+| `ear.lo` / `ear.hi` | 4 / 4 | octaves 1–7 |
+| `ear.notesCount` | 1 | 1–5 |
+| `ear.multiMode` | sequence | sequence (melody), chord |
+| `ear.accidentals` | false | black keys |
+| `ear.strictOctave` | true | |
+| `ear.reference` | false | play C4 first |
+| `rhythm.bpm` | 70 | 40–160, step 5 |
+| `rhythm.level` | 1 | 1–4 |
+| `rhythm.beats` | 4 | 4, 3 |
+| `rhythm.measures` | 1 | 1, 2 |
+| `rhythm.demo` | true | play the pattern first |
+| `rhythm.metronome` | true | clicks while playing |
+| `rhythm.latency` | 0 | ms, set by calibration |
+| `retryMistakes` | true | |
+| `focusMistakes` | true | |
+| `keepAwake` | true | screen wake lock while the app is open |
+| `alwaysKeyboard` | false | |
+| `sound` | true | synth for on-screen keys |
+
+When loading, settings are merged with the defaults field by field (including nested objects), so new settings get their defaults.
+
+---
+
+## 9. Data model (localStorage)
+
+| Key | Content |
+|---|---|
+| `nt.settings.v1` | the settings object (section 8) |
+| `nt.runs.v1` | array of run records |
+| `nt.weak.v1` | `{ [key]: { w, clef: 'treble'\|'bass'\|'ear', note: { letter 0–6, octave, acc −1\|0\|1 }, misses } }` |
+| `nt.weakRhythm.v1` | `[{ id, pattern, w, misses, last }]`, where `id` is a canonical string such as `4/1:4|r4|2.2|8` |
+| `nt.daily.v1` | `[{ id, date 'YYYY-MM-DD', start, end, plannedMin, completed, parts: [{ type, ms, rounds, correct }] }]` |
+
+**Run record (notes exercises)**
+
+```json
+{ "id": 1765600000000, "type": "sight|ear|review", "start": 1765600000000, "end": 1765600300000,
+  "rounds": 20, "correct": 17, "notesTotal": 20, "notesCorrect": 18, "avgMs": 1840, "bestStreak": 9,
+  "perClef": { "treble": { "n": 12, "c": 11 }, "bass": { "n": 8, "c": 6 } },
+  "mistakes": [{ "kind": "sight", "clef": "treble", "target": "G5", "targetMidi": 79, "played": "A5", "playedMidi": 81, "t": 1765600123000 }],
+  "sessionId": 1765600000000, "settings": { "...": "snapshot of the relevant settings" } }
+```
+
+**Run record (rhythm)**
+
+`{ type: 'rhythm'|'review', rhythm: true, rounds, correct (passes), avgScore, meanErr, meanAbsErr, avgMs: null, mistakes: [{ kind: 'rhythm', pattern, miss, extra, t }], … }`
+
+Runs with 0 prompts are not saved. Records without `type` (from v1) are read as `sight`.
+
+**Backup**
+
+Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak, weakRhythms, daily }` as a downloaded JSON file. Import validates `app`, overwrites what is present, then reloads. "Reset history" clears everything except settings, after a confirmation.
+
+---
+
+## 10. Audio
+
+- One shared `AudioContext` (`latencyHint: 'interactive'`), created or resumed on the first user gesture.
+- **Piano-ish note:** a triangle at the fundamental plus sines at 2×, 3× and 4× (gains 0.45, 0.2, 0.1). Envelope: 8 ms attack, decay to 35% at 350 ms, exponential release to the end (about 1–1.6 s).
+- **Metronome click:** a 50 ms square blip, 1760 Hz accented and 1175 Hz normal.
+- **Rhythm demo tick:** a sine sweeping 880 → 600 Hz over 120 ms.
+- **Clock mapping between audio time and `performance.now()`:**
+  - `perf = now + (t − ctx.currentTime + outputLatency) × 1000`
+  - `audioTime = ctx.currentTime + (perf − now) / 1000 − outputLatency`
+  - `outputLatency` falls back to `baseLatency`, then 0.
+- Every scheduled node is tracked, so stopping an exercise silences pending clicks.
+
+---
+
+## 11. Non-functional requirements
+
+- **Secure context:** Web Bluetooth and Web MIDI need HTTPS (or localhost).
+- **PWA:**
+  - Manifest: standalone display, theme `#1d2433`, icons 192/512 PNG (512 also maskable) plus SVG.
+  - Service worker: network-first with cache fallback, pre-caching the app shell. Bump `VERSION` on every release.
+- **Screen stays on:** a Screen Wake Lock is requested while the app is visible (when `keepAwake` is on) and always during a run or session. It is requested again on `visibilitychange`, and on the first pointer-down if the request was refused at load.
+- **Fonts:** Noto Music (Google Fonts) for the clef and rest glyphs. Everything else uses the system UI font.
+- **Theming:** light and dark via `prefers-color-scheme`. The paper card always stays cream with dark ink.
+- **Layout:** works from 360 px wide. In landscape on short screens, the staff and keyboard shrink.
+- **Performance:** a prompt appears within 50 ms of the previous one finishing. Note-on → feedback stays under 1 frame plus the BLE latency.
+- **Privacy:** no network requests except the static files and Google Fonts. No analytics.
+- **Accessibility:** buttons have labels, SVGs have `aria-label`s, colour is never the only signal (text feedback accompanies it), and touch targets are ≥ 40 px.
+
+---
+
+## 12. Acceptance criteria
+
+1. With no piano, the on-screen keyboard is shown and every exercise can be completed with it (rhythm with the TAP pad).
+2. Connecting the HP704 through the Bluetooth button turns the status pill green with the device name, hides the on-screen keyboard, and piano keys answer prompts.
+3. Sight reading draws notes at the correct staff positions with ledger lines for both clefs. Examples: G1 sits below 3 ledger lines in bass; C6 sits on 2 ledger lines above treble; middle C has 1 ledger line in both clefs.
+4. A wrong key shows the played note faded red, reveals the answer, records the mistake, and brings the note back 3 prompts later.
+5. Ear training plays the note, waits for playback before starting the timer, accepts the same pitch, and reveals the note on a staff.
+6. Rhythm: playing exactly on the expected onsets at 100 BPM scores 100% "right on the beat". Missing the first note gives "1 missed".
+7. The daily session runs all enabled parts in order and never cuts a prompt off. Backgrounding the app pauses it. The review part retries failed rhythms and then weak notes. Completing it marks today ✓ in the calendar and increases the streak.
+8. The Progress tab shows daily, weekly and monthly accuracy per skill, the weakest notes, the confusions, recent runs and coach tips. Tapping a coach action changes the setting.
+9. The app works offline after the first load, and export → import restores all data.
+10. The screen does not turn off during practice (Wake Lock), on Chrome for Android.
+
+---
+
+## 13. Code layout (reference implementation)
+
+| File | Role |
+|---|---|
+| `index.html` | UI shell: three views, header, tab bar |
+| `css/style.css` | all styles: tokens, light/dark, components |
+| `js/app.js` | controller: navigation, connection, settings form binding, free runs, daily session wiring, Progress rendering, wake lock |
+| `js/music.js` | note model: `{ letter, octave, acc, midi }`, names, pools, staff steps |
+| `js/staff.js` | SVG staff rendering (clefs, ledger lines, accidentals, chord seconds offset, states, ghost notes) |
+| `js/notes-ex.js` | `NotesExercise` (sight / ear / review) and the weak-note store |
+| `js/rhythm.js` | rhythm pattern generator, notation renderer, timing evaluator |
+| `js/rhythm-ex.js` | `RhythmExercise`, `LatencyCalibration`, weak-rhythm store |
+| `js/session.js` | `DailySession` timebox orchestrator |
+| `js/coach.js` | tip rules |
+| `js/stats.js` | aggregation by day/week/month, streaks, calendar heat map, SVG charts |
+| `js/midi.js` | `MidiHub`: Web MIDI and Web Bluetooth BLE-MIDI, packet parser |
+| `js/audio.js` | synth, clicks, audio/performance clock mapping |
+| `js/keyboard.js` | on-screen keyboard |
+| `js/store.js` | localStorage persistence, defaults, backup |
+| `sw.js`, `manifest.webmanifest`, `icons/` | PWA |
+
+**Exercise interface**, shared by all exercises so the daily session can drive any of them:
+
+```
+constructor(env = { S, ui, onEnd(record) }, opts = { rounds, sessionId, … })
+start()                      // begin prompting
+handleNote(midi, ts)         // input
+stopAfterCurrent()           // timebox: finish after the prompt in progress
+stop()                       // finish now (the prompt in progress is discarded), save, call onEnd
+keyboardRange() -> [lo, hi] | null
+type                         // 'sight' | 'ear' | 'review' | 'rhythm' | 'calibration'
+```
+
+**UI facade** given to exercises: `staff(html)`, `feedback(html)`, `actions(html, handlers)`, `score({ label, ok, bad, streak })`, `timer(fraction|null, low)`, `flash(ok)`, `kb` (keyboard marks), `mistakesChanged()`.
+
+---
+
+## 14. Future ideas (out of scope for v2)
+
+- Interval and chord-quality recognition (ear), and key-signature reading.
+- Grand-staff prompts using both hands.
+- Holding note durations in rhythm (needs note-off timing).
+- Adaptive difficulty that changes settings automatically instead of suggesting.
+- Optional sync between devices (for example a GitHub Gist or WebDAV backup).
+- Spoken count-in, and haptics on mistakes.

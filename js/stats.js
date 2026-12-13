@@ -105,3 +105,59 @@ export function chartSvg(bs) {
 export function fmtSec(ms) {
   return ms == null ? '–' : `${(ms / 1000).toFixed(1)} s`;
 }
+
+// ---------- per-skill filtering, streaks, heat map ----------
+export const SKILL_TYPES = { all: null, sight: ['sight'], ear: ['ear'], rhythm: ['rhythm'], review: ['review'] };
+
+export function filterRuns(runs, skill) {
+  const t = SKILL_TYPES[skill];
+  return t ? runs.filter((r) => t.includes(r.type || 'sight')) : runs;
+}
+
+// Consecutive days (ending today, or yesterday if today isn't done yet) with a completed daily session.
+export function dailyStreak(daily, now = new Date()) {
+  const done = new Set(daily.filter((d) => d.completed).map((d) => d.date));
+  let d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!done.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (done.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+export function doneToday(daily, now = new Date()) {
+  return daily.some((d) => d.completed && d.date === dayKey(now));
+}
+
+// Last `days` days: minutes practiced and whether the daily session was completed.
+export function heat(runs, daily, days = 28, now = new Date()) {
+  const out = [];
+  const mins = new Map();
+  for (const r of runs) {
+    const k = dayKey(new Date(r.start));
+    mins.set(k, (mins.get(k) || 0) + Math.max(0, (r.end || r.start) - r.start) / 60000);
+  }
+  const done = new Set(daily.filter((d) => d.completed).map((d) => d.date));
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const k = dayKey(d);
+    out.push({ key: k, day: d.getDate(), dow: (d.getDay() + 6) % 7, min: Math.round(mins.get(k) || 0), done: done.has(k) });
+  }
+  return out;
+}
+
+export function heatSvg(cells) {
+  const size = 22, gap = 4;
+  const firstDow = cells[0].dow;
+  const parts = [];
+  ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((l, i) => parts.push(`<text x="${i * (size + gap) + size / 2}" y="10" class="ch-axis" text-anchor="middle">${l}</text>`));
+  cells.forEach((c, i) => {
+    const idx = i + firstDow;
+    const x = (idx % 7) * (size + gap);
+    const y = 16 + Math.floor(idx / 7) * (size + gap);
+    const lvl = c.min === 0 ? 0 : c.min < 5 ? 1 : c.min < 10 ? 2 : c.min < 15 ? 3 : 4;
+    parts.push(`<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="4" class="hm hm-${lvl}${c.done ? ' hm-done' : ''}"><title>${c.key}: ${c.min} min${c.done ? ' · daily done ✓' : ''}</title></rect>`);
+    if (c.done) parts.push(`<text x="${x + size / 2}" y="${y + size / 2 + 4}" class="hm-check" text-anchor="middle">✓</text>`);
+  });
+  const rows = Math.ceil((cells.length + firstDow) / 7);
+  return `<svg viewBox="0 0 ${7 * (size + gap)} ${16 + rows * (size + gap)}" class="heat" role="img" aria-label="Practice calendar">${parts.join('')}</svg>`;
+}

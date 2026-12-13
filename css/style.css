@@ -226,3 +226,70 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
   .kb-inner { height: 110px; }
   .controls { margin: 8px 0; }
 }
+
+/* ---------- v2: daily practice, ear, rhythm, coach ---------- */
+.daily-card {
+  width: 100%; justify-content: space-between; text-align: left; padding: 14px 16px; margin-bottom: 12px;
+  background: linear-gradient(135deg, var(--accent), #6a4fd6); color: #fff; border: 0; border-radius: 14px;
+}
+.dc-left, .dc-status { display: flex; flex-direction: column; }
+.dc-title { font-size: 19px; font-weight: 700; }
+.dc-sub { font-size: 14px; opacity: .9; }
+.dc-status { align-items: flex-end; font-size: 15px; }
+.dc-status small { font-size: 12px; opacity: .9; }
+.ex-seg span { font-size: 14px; padding: 10px 4px; }
+
+.session-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
+.sb-row { display: flex; align-items: center; gap: 8px; }
+.sb-part { flex: 1; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-left { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+.sb-progress { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+#sbProg { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #6a4fd6); transition: width .25s linear; }
+
+.actions { display: flex; gap: 8px; justify-content: center; min-height: 0; }
+.actions:not(:empty) { margin-top: 4px; }
+.ear-placeholder { font-size: 64px; padding: 30px 0 10px; }
+.intro { text-align: center; padding: 26px 0 8px; }
+.intro-icon { font-size: 52px; }
+.intro-title { font-size: 22px; font-weight: 700; margin: 4px 0; }
+.feedback .count { font-size: 28px; letter-spacing: 6px; color: var(--accent); }
+.feedback .go { font-size: 22px; font-weight: 700; color: #1f8a4c; }
+table.summary { margin: 6px auto 0; max-width: 360px; font-size: 14px; color: var(--ink); }
+table.summary td { border-color: #e3e0d6; }
+
+.tap-pad {
+  display: flex; width: 100%; height: 130px; justify-content: center; font-size: 26px; font-weight: 700; letter-spacing: 4px;
+  background: var(--surface); border: 2px dashed var(--accent); color: var(--accent); border-radius: 16px; touch-action: manipulation; user-select: none;
+}
+.tap-pad.down { background: var(--accent); color: var(--accent-text); }
+
+/* rhythm notation */
+.ts { font: 700 24px/1 Georgia, "Times New Roman", serif; fill: var(--ink); text-anchor: middle; }
+.beat-num { font: 11px system-ui, sans-serif; fill: #9a968a; text-anchor: middle; }
+.cursor { stroke: var(--accent); stroke-width: 2; opacity: .7; }
+.beam, .flag, .rh-dot { fill: var(--ink); }
+.stem { stroke: var(--ink); stroke-width: 1.6; }
+.rest { font-family: "Noto Music", "Noto Sans Symbols 2", serif; font-size: 34px; fill: var(--ink); text-anchor: middle; }
+.rh-head { fill: var(--ink); }
+.rh-good { fill: #1f8a4c; stroke: #1f8a4c; }
+.rh-ok { fill: #d08a12; stroke: #d08a12; }
+.rh-miss { fill: #c8322f; stroke: #c8322f; }
+.tap-hit { fill: #3157d5; }
+.tap-extra { fill: #c8322f; }
+
+/* coach & calendar */
+.coach .tip { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+.coach .tip:last-child { border-bottom: 0; }
+.tip-icon { font-size: 20px; width: 26px; flex: none; text-align: center; }
+.tip button { margin-top: 6px; }
+.heat { width: 100%; max-width: 260px; display: block; margin: 0 auto; }
+.hm-0 { fill: var(--border); }
+.hm-1 { fill: var(--accent); opacity: .3; }
+.hm-2 { fill: var(--accent); opacity: .55; }
+.hm-3 { fill: var(--accent); opacity: .8; }
+.hm-4 { fill: var(--accent); }
+.hm-done { stroke: #1f8a4c; stroke-width: 2.5; }
+.hm-check { font-size: 12px; fill: #fff; font-weight: 700; pointer-events: none; }
+.skill-seg { margin: 0 0 12px; background: var(--surface); }
+.small-text { font-size: 13px; }
+.staff svg.rhythm { max-width: 100%; }

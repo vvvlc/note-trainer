@@ -10,13 +10,21 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 
 | | |
 |---|---|
-| Response time | 0.5–30 s per prompt, or no limit; a timer bar counts down |
-| Octaves | Octave range per clef (octave 4 = middle C), optional sharps/flats, optional "octave must match" |
-| Clef | Treble, bass or both (random clef for each prompt) |
-| Notes per prompt | 1–6 notes, played **together** (chord, one-hand span) or **in order** (sequence) |
-| History | Every run is saved: score, accuracy, average reaction time and best streak, with daily (14 days), weekly (12 weeks) and monthly (12 months) progress |
-| Mistakes | Every wrong key or timeout is saved as *shown → played*. Missed notes come back 3 prompts later in the same run, weak notes come up more often, and **Practice mistakes** starts a run made only of them |
-| Data | Export/import a JSON backup; history lives in the browser's localStorage |
+| 📅 Daily practice | A 15-minute timebox (configurable): sight reading → ear → rhythm → retry mistakes. Pauses when you leave the app; builds a streak |
+| 🎼 Sight reading | Treble, bass or both clefs; octave range; sharps/flats; 1–6 notes as a chord or in order; time limit |
+| 🎧 Ear training | The app plays a note (or chord, or melody) and you play the same note; optional reference C |
+| 🥁 Rhythm | Read a rhythm (levels 1–4, 3/4 or 4/4, 40–160 BPM), hear it, count in, play it on any key or the TAP pad; scored to the millisecond with latency calibration |
+| 🔁 Mistakes | Every wrong note, timeout and failed rhythm is saved, comes back later in the run and in the daily review, and weak notes show up more often |
+| 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |
+| 💾 Data | Stored on the device; export/import a JSON backup |
+
+The full product and technical specification is in [docs/SPEC.md](docs/SPEC.md).
+
+## Keeping the screen on
+
+The app asks Chrome to keep the screen on (Screen Wake Lock) while it is open. This is on by default: Settings → General → "Keep the screen on while the app is open". If the phone still dims:
+- Turn off **Battery saver / Power saving mode**, which can block wake locks.
+- Or raise **Settings → Display → Screen timeout** on the phone.
 
 ## Connecting the HP704
 

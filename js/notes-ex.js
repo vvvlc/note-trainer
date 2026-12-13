@@ -1,0 +1,389 @@
+// Note exercises: sight reading ("sight"), ear training ("ear") and mistake review ("review").
+import { notePool, step, noteName, noteKey, midiName, midiToNote, makeNote, CLEF_LABEL } from './music.js';
+import { addRun, loadWeak, saveWeak } from './store.js';
+import { renderStaff } from './staff.js';
+import { playNote, audio, stopAll, audioToPerf } from './audio.js';
+
+// ---------- weak-note store (shared) ----------
+let weak = loadWeak();
+export const reloadWeak = () => (weak = loadWeak());
+export const getWeak = () => weak;
+export const weakNoteCount = () => Object.values(weak).filter((v) => v.w > 0).length;
+
+function bumpWeak(clef, n, delta) {
+  const key = noteKey(clef, n);
+  let e = weak[key];
+  if (!e && delta <= 0) return;
+  e ||= weak[key] = { w: 0, clef, note: { letter: n.letter, octave: n.octave, acc: n.acc }, misses: 0 };
+  e.w = Math.max(0, Math.min(10, e.w + delta));
+  if (delta > 0) e.misses = (e.misses || 0) + 1;
+  saveWeak(weak);
+}
+
+const clefForNotes = (notes) => (notes.reduce((a, n) => a + n.midi, 0) / notes.length >= 60 ? 'treble' : 'bass');
+
+function earPool(lo, hi, accidentals) {
+  const out = [];
+  for (let m = (lo + 1) * 12; m <= (hi + 1) * 12 + 11; m++) {
+    const n = midiToNote(m);
+    if (accidentals || n.acc === 0) out.push(n);
+  }
+  return out;
+}
+
+function weightedPick(items, wfn) {
+  const ws = items.map(wfn);
+  let r = Math.random() * ws.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < items.length; i++) if ((r -= ws[i]) <= 0) return items[i];
+  return items[items.length - 1];
+}
+const weightedShuffle = (items, wfn) =>
+  items.map((it) => ({ it, k: Math.pow(Math.random(), 1 / wfn(it)) })).sort((a, b) => b.k - a.k).map((x) => x.it);
+
+const sameNote = (a, b) => a.letter === b.letter && a.octave === b.octave && a.acc === b.acc;
+
+/**
+ * env: { S, ui, onEnd(record) }
+ * opts: { mode: sight|ear|review, rounds (0 = endless), sessionId }
+ */
+export class NotesExercise {
+  constructor(env, opts) {
+    this.S = env.S;
+    this.ui = env.ui;
+    this.onEnd = env.onEnd;
+    this.mode = opts.mode;
+    this.roundsLimit = opts.rounds ?? 0;
+    this.sessionId = opts.sessionId || null;
+    this.stopping = false;
+    this.ended = false;
+    this.prompt = null;
+    this.timers = [];
+    this.raf = 0;
+    this.run = {
+      start: Date.now(), rounds: 0, correct: 0, notesTotal: 0, notesCorrect: 0, times: [], mistakes: [],
+      retry: [], streak: 0, bestStreak: 0, perClef: {},
+    };
+    this.groups = this.buildGroups();
+  }
+
+  get type() { return this.mode; }
+  get empty() { return this.groups.length === 0; }
+
+  // Groups of candidate notes: { kind: sight|ear, clef, pool, cfg }
+  buildGroups() {
+    const S = this.S;
+    const sightCfg = { timeLimit: S.timeLimit, notesCount: S.notesCount, multiMode: S.multiMode, strict: S.strictOctave };
+    const earCfg = { timeLimit: S.ear.timeLimit, notesCount: S.ear.notesCount, multiMode: S.ear.multiMode, strict: S.ear.strictOctave };
+    if (this.mode === 'sight') {
+      const clefs = S.clef === 'mixed' ? ['treble', 'bass'] : [S.clef];
+      return clefs.map((c) => ({ kind: 'sight', clef: c, pool: notePool(S[c].lo, S[c].hi, S.accidentals), cfg: sightCfg }));
+    }
+    if (this.mode === 'ear') {
+      return [{ kind: 'ear', clef: 'ear', pool: earPool(S.ear.lo, S.ear.hi, S.ear.accidentals), cfg: earCfg }];
+    }
+    // review: weak notes only, one note at a time
+    const by = {};
+    for (const v of Object.values(weak)) {
+      if (v.w <= 0) continue;
+      (by[v.clef] ||= []).push(makeNote(v.note.letter, v.note.octave, v.note.acc));
+    }
+    return Object.entries(by).map(([clef, pool]) => ({
+      kind: clef === 'ear' ? 'ear' : 'sight', clef, pool,
+      cfg: { ...(clef === 'ear' ? earCfg : sightCfg), notesCount: 1 },
+    }));
+  }
+
+  keyboardRange() {
+    let lo = Infinity, hi = -Infinity;
+    for (const g of this.groups) for (const n of g.pool) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
+    return isFinite(lo) ? [lo, hi] : null;
+  }
+
+  weightOf(clef, n) {
+    return 1 + (this.S.focusMistakes ? (weak[noteKey(clef, n)]?.w || 0) * 3 : 0);
+  }
+
+  start() {
+    audio();
+    this.next();
+  }
+
+  later(fn, ms) {
+    this.timers.push(setTimeout(fn, ms));
+  }
+
+  clearTimers() {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    cancelAnimationFrame(this.raf);
+  }
+
+  // ---------- prompt generation ----------
+  buildPrompt() {
+    const run = this.run;
+    let group, anchor;
+    const dueIdx = run.retry.findIndex((r) => r.due <= run.rounds && this.groups.some((g) => g.clef === r.clef));
+    if (dueIdx >= 0) {
+      const r = run.retry.splice(dueIdx, 1)[0];
+      group = this.groups.find((g) => g.clef === r.clef);
+      anchor = makeNote(r.note.letter, r.note.octave, r.note.acc);
+    } else {
+      group = this.groups[Math.floor(Math.random() * this.groups.length)];
+      const prev = this.prompt;
+      const avoid = prev && prev.clef === group.clef ? new Set(prev.notes.map((n) => n.midi)) : new Set();
+      const cands = group.pool.filter((n) => !avoid.has(n.midi));
+      anchor = weightedPick(cands.length ? cands : group.pool, (n) => this.weightOf(group.clef, n));
+    }
+    const { cfg, clef, pool } = group;
+    const k = cfg.notesCount;
+    const notes = [anchor];
+    if (k > 1 && cfg.multiMode === 'chord') {
+      for (const c of weightedShuffle(pool, (n) => this.weightOf(clef, n))) {
+        if (notes.length >= k) break;
+        if (notes.some((x) => x.midi === c.midi || step(x) === step(c))) continue;
+        const mids = notes.map((x) => x.midi).concat(c.midi);
+        if (Math.max(...mids) - Math.min(...mids) > 12) continue; // one-hand span
+        notes.push(c);
+      }
+      notes.sort((a, b) => a.midi - b.midi);
+    } else if (k > 1) {
+      while (notes.length < k) {
+        const prev = notes[notes.length - 1];
+        const cands = pool.filter((n) => n.midi !== prev.midi);
+        notes.push(weightedPick(cands.length ? cands : pool, (n) => this.weightOf(clef, n)));
+      }
+      const j = Math.floor(Math.random() * notes.length);
+      [notes[0], notes[j]] = [notes[j], notes[0]];
+    }
+    return {
+      kind: group.kind, clef, notes, cfg,
+      displayClef: group.kind === 'ear' ? clefForNotes(notes) : clef,
+      hit: notes.map(() => false), idx: 0, start: performance.now(), done: false, ghosts: [], failed: [], listening: false,
+    };
+  }
+
+  // ---------- flow ----------
+  next() {
+    if (this.ended) return;
+    if (this.stopping || (this.roundsLimit > 0 && this.run.rounds >= this.roundsLimit) || this.empty) return this.finish();
+    this.prompt = this.buildPrompt();
+    const p = this.prompt;
+    this.ui.kb.clearMarks();
+    this.updateScore();
+    if (p.kind === 'ear') return this.presentEar();
+    this.draw();
+    this.ui.feedback(`<span class="muted">${CLEF_LABEL[p.clef]} clef · ${
+      p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'play together' : 'play in order') : 'play the note'}</span>`);
+    this.ui.actions('');
+    this.startTimer();
+  }
+
+  presentEar(replay = false) {
+    const p = this.prompt;
+    const S = this.S;
+    const c = audio();
+    p.listening = true;
+    if (!replay) {
+      this.ui.staff(`<div class="ear-placeholder" aria-hidden="true">🎧</div>`);
+      this.ui.timer(null);
+    }
+    this.ui.feedback(`<span class="muted">Listen… then play ${p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'the notes together' : 'the notes in order') : 'the same note'}</span>`);
+    this.ui.actions(`<button type="button" class="small" data-act="replay">🔊 Replay</button>`, { replay: () => !p.done && this.presentEar(true) });
+    let t = (c ? c.currentTime : 0) + 0.12;
+    if (S.ear.reference && !replay) {
+      playNote(60, t, 1.0);
+      t += 1.1;
+    }
+    if (p.cfg.multiMode === 'chord') {
+      p.notes.forEach((n) => playNote(n.midi, t, 1.6));
+      t += 1.2;
+    } else {
+      p.notes.forEach((n, i) => playNote(n.midi, t + i * 0.7, 1.0));
+      t += p.notes.length * 0.7;
+    }
+    const doneAt = c ? audioToPerf(t) : performance.now();
+    if (!replay) {
+      this.later(() => {
+        if (p.done) return;
+        p.listening = false;
+        p.start = performance.now();
+        this.startTimer();
+      }, Math.max(0, doneAt - performance.now()));
+    }
+  }
+
+  startTimer() {
+    cancelAnimationFrame(this.raf);
+    const p = this.prompt;
+    const limit = p.cfg.timeLimit * 1000;
+    if (!limit) return this.ui.timer(null);
+    const tick = () => {
+      if (p.done || p !== this.prompt) return;
+      const left = Math.max(0, limit - (performance.now() - p.start));
+      this.ui.timer(left / limit, left < limit * 0.25);
+      if (left <= 0) return this.finishPrompt(false, 'timeout');
+      this.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  draw(reveal = false) {
+    const p = this.prompt;
+    const seq = p.cfg.multiMode === 'sequence' && p.notes.length > 1;
+    const states = p.notes.map((_, i) => {
+      if (p.failed.includes(i)) return 'miss';
+      if (p.hit[i]) return 'hit';
+      if (seq && i === p.idx && !p.done) return 'current';
+      return 'pending';
+    });
+    this.ui.staff(renderStaff(p.displayClef, p.notes, {
+      mode: seq ? 'sequence' : 'chord', states, ghosts: p.ghosts,
+      showNames: reveal || (this.S.showNames && p.kind === 'sight'),
+    }));
+  }
+
+  matches(target, m) {
+    return this.prompt.cfg.strict ? target.midi === m : target.midi % 12 === m % 12;
+  }
+
+  handleNote(m) {
+    const p = this.prompt;
+    if (!p || p.done) return;
+    const kb = this.ui.kb;
+    if (p.cfg.multiMode === 'sequence' && p.notes.length > 1) {
+      if (this.matches(p.notes[p.idx], m)) {
+        p.hit[p.idx] = true;
+        p.idx++;
+        kb.mark(m, 'good');
+        if (p.idx >= p.notes.length) return this.finishPrompt(true);
+        if (p.kind === 'sight') this.draw();
+        return;
+      }
+      return this.wrong(m, p.idx);
+    }
+    const i = p.notes.findIndex((n, j) => !p.hit[j] && this.matches(n, m));
+    if (i >= 0) {
+      p.hit[i] = true;
+      kb.mark(m, 'good');
+      if (p.hit.every(Boolean)) return this.finishPrompt(true);
+      if (p.kind === 'sight') this.draw();
+      return;
+    }
+    if (p.notes.some((n) => this.matches(n, m))) return; // re-pressed an already-hit note
+    let best = -1;
+    p.notes.forEach((n, j) => {
+      if (!p.hit[j] && (best < 0 || Math.abs(n.midi - m) < Math.abs(p.notes[best].midi - m))) best = j;
+    });
+    this.wrong(m, best);
+  }
+
+  wrong(m, targetIdx) {
+    const p = this.prompt;
+    this.ui.kb.mark(m, 'bad');
+    p.ghosts = [midiToNote(m)];
+    this.recordMistake(p, p.notes[targetIdx], m);
+    p.failed = [targetIdx];
+    this.finishPrompt(false, 'wrong', m);
+  }
+
+  recordMistake(p, n, played) {
+    const run = this.run;
+    run.mistakes.push({
+      kind: p.kind, clef: p.clef, target: noteName(n), targetMidi: n.midi,
+      played: played == null ? null : midiName(played), playedMidi: played ?? null, t: Date.now(),
+    });
+    bumpWeak(p.clef, n, +2);
+    if (this.S.retryMistakes && !run.retry.some((r) => r.clef === p.clef && sameNote(r.note, n))) {
+      run.retry.push({ clef: p.clef, note: { letter: n.letter, octave: n.octave, acc: n.acc }, due: run.rounds + 3 });
+    }
+    this.ui.mistakesChanged?.();
+  }
+
+  finishPrompt(success, reason, played) {
+    const p = this.prompt;
+    if (p.done) return;
+    p.done = true;
+    cancelAnimationFrame(this.raf);
+    const run = this.run;
+    const ms = performance.now() - p.start;
+    run.rounds++;
+    run.notesTotal += p.notes.length;
+    run.notesCorrect += p.hit.filter(Boolean).length;
+    const pc = (run.perClef[p.clef] ||= { n: 0, c: 0 });
+    pc.n++;
+
+    if (success) {
+      pc.c++;
+      run.correct++;
+      run.times.push(ms);
+      run.streak++;
+      run.bestStreak = Math.max(run.bestStreak, run.streak);
+      for (const n of p.notes) bumpWeak(p.clef, n, -1);
+      this.ui.mistakesChanged?.();
+    } else {
+      run.streak = 0;
+      if (reason === 'timeout') {
+        p.notes.forEach((n, i) => { if (!p.hit[i]) { p.failed.push(i); this.recordMistake(p, n, null); } });
+      }
+      for (const n of p.notes) this.ui.kb.mark(n.midi, 'hint');
+    }
+    this.draw(!success || p.kind === 'ear');
+    this.updateScore();
+    this.ui.flash(success);
+    this.ui.actions('');
+    const names = p.notes.map(noteName).join(' ');
+    if (success) this.ui.feedback(`<span class="ok">✓ ${(ms / 1000).toFixed(1)} s${p.kind === 'ear' ? ` — ${names}` : ''}</span>`);
+    else if (reason === 'timeout') this.ui.feedback(`<span class="bad">⏱ Time's up — ${names}</span>`);
+    else this.ui.feedback(`<span class="bad">✗ You played ${midiName(played)} — it was ${names}</span>`);
+
+    if (p.kind === 'ear' && !success) {
+      // Let the ear hear the right answer again.
+      const c = audio();
+      if (c) p.notes.forEach((n, i) => playNote(n.midi, c.currentTime + 0.25 + (p.cfg.multiMode === 'chord' ? 0 : i * 0.5), 0.9));
+    }
+    this.later(() => this.next(), success ? (p.kind === 'ear' ? 900 : 450) : 1900);
+  }
+
+  updateScore() {
+    const r = this.run;
+    const label = this.roundsLimit > 0 ? `${Math.min(r.rounds + 1, this.roundsLimit)} / ${this.roundsLimit}` : `#${r.rounds + 1}`;
+    this.ui.score({ label, ok: r.correct, bad: r.rounds - r.correct, streak: r.streak });
+  }
+
+  // Finish after the prompt in progress (used by the timeboxed daily session).
+  stopAfterCurrent() {
+    this.stopping = true;
+    if (!this.prompt || this.prompt.done) {
+      // between prompts: next() is scheduled; finish right away instead
+      this.clearTimers();
+      this.finish();
+    }
+  }
+
+  // Stop now; the prompt in progress is discarded.
+  stop() {
+    return this.finish();
+  }
+
+  finish() {
+    if (this.ended) return this.record;
+    this.ended = true;
+    this.clearTimers();
+    stopAll();
+    this.ui.timer(null);
+    this.ui.actions('');
+    const r = this.run;
+    const avgMs = r.times.length ? Math.round(r.times.reduce((a, b) => a + b, 0) / r.times.length) : null;
+    this.record = {
+      id: r.start, type: this.mode, start: r.start, end: Date.now(), rounds: r.rounds, correct: r.correct,
+      notesTotal: r.notesTotal, notesCorrect: r.notesCorrect, avgMs, bestStreak: r.bestStreak,
+      mistakes: r.mistakes, perClef: r.perClef, sessionId: this.sessionId,
+      settings: this.mode === 'ear'
+        ? { ...this.S.ear }
+        : { clef: this.S.clef, notesCount: this.S.notesCount, multiMode: this.S.multiMode, timeLimit: this.S.timeLimit, accidentals: this.S.accidentals },
+    };
+    if (r.rounds > 0) addRun(this.record);
+    this.onEnd?.(this.record);
+    return this.record;
+  }
+}
