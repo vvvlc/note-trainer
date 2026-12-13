@@ -10,7 +10,7 @@ export const reloadWeak = () => (weak = loadWeak());
 export const getWeak = () => weak;
 export const weakNoteCount = () => Object.values(weak).filter((v) => v.w > 0).length;
 
-function bumpWeak(clef, n, delta) {
+export function bumpWeak(clef, n, delta) {
   const key = noteKey(clef, n);
   let e = weak[key];
   if (!e && delta <= 0) return;

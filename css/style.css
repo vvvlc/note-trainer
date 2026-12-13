@@ -343,3 +343,35 @@ body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
   body.running .tap-pad { height: clamp(70px, 30vh, 150px); }
   body.running .scorebar { font-size: 13px; }
 }
+
+/* ---------- Hidden Melody game ---------- */
+.picker { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; color: var(--ink); }
+.picker-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; padding: 2px 4px; }
+.picker-head .muted { color: #6b7385; }
+.clef-seg { margin: 0; }
+.clef-seg button { border: 0; border-radius: 0; padding: 5px 10px; font-size: 13px; background: transparent; color: #3a4150; }
+.clef-seg button.on { background: #3157d5; color: #fff; }
+.song-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; align-content: start; padding: 2px; }
+.song {
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0 8px; text-align: left;
+  background: #fff; border: 1px solid #e3e0d6; border-radius: 10px; padding: 8px 10px; color: #1b1b1b;
+}
+.song-name { font-weight: 600; font-size: 15px; }
+.song-meta { grid-row: 2; font-size: 12px; color: #6b7385; }
+.song-score { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; font-size: 12px; color: #6b7385; }
+.stars { color: #d9a400; letter-spacing: 1px; }
+.lvl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 0 5px; border-radius: 6px; color: #fff; }
+.lvl-easy { background: #1f8a4c; }
+.lvl-medium { background: #d08a12; }
+.lvl-hard { background: #c8322f; }
+
+.hm { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hm-title { font-size: clamp(16px, 4.2vw, 24px); font-weight: 700; letter-spacing: .12em; color: #1b1b1b; text-align: center; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.hm-title.hm-done { letter-spacing: .02em; font-family: inherit; color: #1f8a4c; }
+.hm-progress { width: min(320px, 80%); height: 4px; background: #e8e4d8; border-radius: 2px; overflow: hidden; }
+.hm-progress div { height: 100%; background: #1f8a4c; transition: width .2s; }
+.hm-staff { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; }
+.hm-staff svg { width: 100%; height: 100%; max-height: 100%; }
+.feedback .combo { color: #6a4fd6; font-weight: 700; }
+.hm-result { font-size: 15px; line-height: 1.5; }
+.big-stars { font-size: 22px; }

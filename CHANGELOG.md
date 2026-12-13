@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.6.0 — 2026-12-13
+- New game: Hidden Melody 🎵. Read a mystery tune note by note; the title is revealed as you go and the piano plays the melody at the end
+- 13 public-domain tunes (easy, medium, hard) for treble or bass clef, with combo, speed bonus, stars and best scores
+- Progress: new "Melody" filter
+
 ## 2.5.0 — 2026-12-13
 - Focus mode: during an exercise only the music, a thin status line and the keyboard are shown
 - Landscape: the on-screen keyboard is now visible and its keys stretch to fill the width

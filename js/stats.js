@@ -107,7 +107,7 @@ export function fmtSec(ms) {
 }
 
 // ---------- per-skill filtering, streaks, heat map ----------
-export const SKILL_TYPES = { all: null, sight: ['sight'], ear: ['ear'], rhythm: ['rhythm'], review: ['review'] };
+export const SKILL_TYPES = { all: null, sight: ['sight'], ear: ['ear'], rhythm: ['rhythm'], review: ['review'], game: ['game'] };
 
 export function filterRuns(runs, skill) {
   const t = SKILL_TYPES[skill];

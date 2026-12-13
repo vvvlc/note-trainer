@@ -13,6 +13,7 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 | 📅 Daily practice | A 15-minute timebox (configurable): sight reading → ear → rhythm → retry mistakes. Pauses when you leave the app; builds a streak |
 | 🎼 Sight reading | Treble, bass or both clefs; octave range; sharps/flats; 1–6 notes as a chord or in order; time limit |
 | 🎧 Ear training | The app plays a note (or chord, or melody) and you play the same note; optional reference C |
+| 🎵 Hidden Melody | A game: read a mystery tune note by note; the title appears as you go and the piano plays the melody at the end. Combo, stars and best scores |
 | 🥁 Rhythm | Read a rhythm (levels 1–4, 3/4 or 4/4, 40–160 BPM), hear it, count in, play it on any key or the TAP pad; scored to the millisecond with latency calibration |
 | 🔁 Mistakes | Every wrong note, timeout and failed rhythm is saved, comes back later in the run and in the daily review, and weak notes show up more often |
 | 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |

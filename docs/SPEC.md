@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.5 · 2026-12-13
+Version 2.6 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -262,6 +262,40 @@ Mistakes are always **mixed with ordinary material**, so that a single remembere
 - **Rhythms:** take up to N weak patterns (highest weight first; N = 5 from the button, 3 in the daily session). Pair each with a freshly generated pattern in random order, so two failed patterns are never adjacent. Only failed patterns change their weak weight (pass −1, fail +1). A fresh pattern failed during review is added as a new weak rhythm (+2).
 - Free "Retry mistakes" button: the rhythm queue first, then `min(30, max(12, 4 × weakNoteCount))` note prompts. Stop ends both steps.
 
+### 4.4a Hidden Melody (game)
+
+A sight-reading game, chosen as **🎵 Melody** on the Practice tab. It is not part of the daily session.
+
+- **Tunes:** `js/songs.js` holds public-domain melodies only (traditional, or composers long out of copyright).
+  - Each tune has `{ id, title, by, level: easy|medium|hard, bpm, notes }`.
+  - `notes` is a space-separated list of `Pitch[:beats]` tokens, e.g. `E4 D4:0.5 C4:2 F#5`; beats default to 1.
+  - Shipped: Mary Had a Little Lamb, Ode to Joy, Twinkle Twinkle Little Star, Frère Jacques, Au clair de la lune, London Bridge, When the Saints, Jingle Bells (easy); Row Row Row Your Boat, Old MacDonald, Brahms' Lullaby (medium); Minuet in G (Petzold), Für Elise (hard).
+- **Clef fit:** a Treble/Bass switch, defaulting to bass only when the sight-reading clef is bass. The tune is shifted by whole octaves, choosing from {−1, 0, +1} for treble and {−3, −2, −1} for bass, whichever needs the fewest ledger lines in total. Ties go to the smaller shift.
+- **Tune list:**
+  - Cards sorted by level. Each shows "Mystery tune #n" (or the real title and composer once completed on either clef), a level badge, the note count, and the best stars and score for the selected clef.
+  - **🎲 Surprise me** picks a random tune not yet completed on this clef.
+  - The status line shows "🎵 completed / total tunes".
+- **Play screen:**
+  - Masked title: letters and digits are replaced by `_` and revealed in a fixed pseudo-random order seeded by the tune id. It reaches 85% revealed at the last note, and 100% only at completion.
+  - A green progress bar.
+  - A sequence staff (no rhythm values) showing the last notes played (green), the current note (accent; red after a wrong key) and the next notes. Portrait (width < 600 px) shows 1 behind + current + 3 ahead; landscape shows 2 + 1 + 4.
+  - The on-screen keyboard (when there's no piano) covers the tune's range, and is shown only while a tune is being played.
+  - Status line: `♪ i / n · score pts`, ✓ first-try count, ✗ mistakes, and the combo shown as the streak.
+- **Input:** the exact MIDI note is required (octave included).
+  - **Correct:** move to the next note.
+    - First try: combo +1, points `round(10 × multiplier + speed bonus)`, where multiplier = `min(3, 1 + 0.5 × floor(combo / 5))` and the speed bonus is +5 under 1.2 s or +2 under 2.5 s, measured from when the note became current. Weak weight −1.
+    - After a mistake on this note: 2 points.
+  - **Wrong key:** the combo resets to 0 and the note stays current (drawn red). The first mistake on a note records `{ kind: 'game', target, played }` and adds weak weight +2 on that clef. There is no game over.
+- **Completion:**
+  - Stars from first-try accuracy: ≥ 95% ★★★, ≥ 80% ★★☆, otherwise ★☆☆.
+  - The title is revealed, with the composer, score, accuracy, best combo and "new best!".
+  - After 0.7 s the whole melody plays in rhythm at the tune's bpm (on the piano when connected), with the staff window following the playing note. Input is ignored during playback.
+  - Buttons: **▶ Listen again**, **Next tune** (the next uncompleted tune after this one), **All tunes**.
+- **Saved data:**
+  - `nt.games.v1['<id>:<clef>'] = { completed, plays, best, stars, bestCombo, last }`, included in backup export/import and cleared by Reset history.
+  - Each completed tune is a run record `{ type: 'game', song, clef, rounds: notes, correct: firstTry, score, stars, avgMs, bestStreak: bestCombo, mistakes, perClef }`.
+  - Progress has a **Melody** skill filter. Recent runs show 🎵 and the stars and score. Stop shows the last tune's summary.
+
 ### 4.5 Weak-note weights
 
 | Event | Weight change |
@@ -423,6 +457,7 @@ When loading, settings are merged with the defaults field by field (including ne
 | `nt.weak.v1` | `{ [key]: { w, clef: 'treble'\|'bass'\|'ear', note: { letter 0–6, octave, acc −1\|0\|1 }, misses } }` |
 | `nt.weakRhythm.v1` | `[{ id, pattern, w, misses, last }]`, where `id` is a canonical string such as `4/1:4|r4|2.2|8` |
 | `nt.daily.v1` | `[{ id, date 'YYYY-MM-DD', start, end, plannedMin, completed, parts: [{ type, ms, rounds, correct }] }]` |
+| `nt.games.v1` | Hidden Melody results per tune and clef: `{ ['<id>:<clef>']: { completed, plays, best, stars, bestCombo, last } }` |
 
 **Run record (notes exercises)**
 
@@ -508,6 +543,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 11. With the piano connected, every app sound (notes, metronome, count-in, rhythm demo) comes from the piano and not from the phone, and none of it is mistaken for the user playing.
 12. The header shows the running version. Within 10 minutes of a new deployment (or on reopening the app), a phone running an older version shows the update banner, and Reload brings up the new version and its "Updated" message.
 13. In landscape and portrait, during an exercise without a piano, the whole on-screen keyboard height is visible without scrolling the page, and only the status line, music and keyboard are shown.
+14. Hidden Melody: playing every note of a tune correctly completes it with ★★★, reveals its title in the tune list, plays the melody back, and saves a `game` run. A wrong key resets the combo without ending the game.
 
 ---
 
@@ -524,6 +560,8 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 | `js/rhythm.js` | rhythm pattern generator, notation renderer, timing evaluator |
 | `js/rhythm-ex.js` | `RhythmExercise`, `LatencyCalibration`, weak-rhythm store |
 | `js/session.js` | `DailySession` timebox orchestrator |
+| `js/songs.js` | Hidden Melody tune library and parser |
+| `js/game-ex.js` | `MelodyGame` (Hidden Melody): tune list, clef fit, masked title, scoring, playback |
 | `js/coach.js` | tip rules |
 | `js/stats.js` | aggregation by day/week/month, streaks, calendar heat map, SVG charts |
 | `js/midi.js` | `MidiHub`: Web MIDI and Web Bluetooth BLE-MIDI, packet parser |

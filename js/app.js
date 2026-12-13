@@ -6,6 +6,7 @@ import { VirtualKeyboard } from './keyboard.js';
 import { playNote, unlockAudio, setSoundSink } from './audio.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
+import { MelodyGame } from './game-ex.js';
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
 import { aggregate, summary, periodStarts, chartSvg, fmtSec, filterRuns, dailyStreak, doneToday, heat, heatSvg } from './stats.js';
 import { coachTips } from './coach.js';
@@ -31,14 +32,15 @@ const ui = {
   kb,
   staff: (html) => { $('#staff').innerHTML = html; },
   feedback: (html) => { $('#feedback').innerHTML = html; },
+  // Buttons with data-act anywhere on the paper (staff area or actions row) call handlers[act](button).
   actions(html, handlers = {}) {
-    const el = $('#actions');
-    el.innerHTML = html;
-    el.onclick = (e) => {
+    $('#actions').innerHTML = html;
+    $('#paper').onclick = (e) => {
       const b = e.target.closest('[data-act]');
-      if (b) handlers[b.dataset.act]?.();
+      if (b) handlers[b.dataset.act]?.(b);
     };
   },
+  relayout: () => setupInputs(activeEx),
   score({ label, ok, bad, streak }) {
     $('#sbRound').textContent = label;
     $('#sbOk').textContent = ok;
@@ -84,6 +86,7 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'rhythm') ex = new RhythmExercise(env, opts);
   else if (kind === 'review-rhythm') ex = new RhythmExercise(env, { ...opts, review: true });
   else if (kind === 'calibrate') ex = new LatencyCalibration(env);
+  else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
   setupInputs(ex);
   ex.start();
@@ -98,7 +101,8 @@ function setupInputs(ex) {
   }
   const noPiano = !midi.connected;
   $('#tapPad').hidden = !(rhythmish && (noPiano || S.alwaysKeyboard));
-  $('#keyboardWrap').hidden = rhythmish || !(noPiano || S.alwaysKeyboard);
+  const kbNeeded = ex?.needsKeyboard ?? true;
+  $('#keyboardWrap').hidden = rhythmish || !kbNeeded || !(noPiano || S.alwaysKeyboard);
 }
 
 function defaultKeyboard() {
@@ -169,7 +173,9 @@ function showRunSummary(r) {
   if (!r || !r.rounds) return ui.feedback('Run stopped.');
   const pct = Math.round((100 * r.correct) / r.rounds);
   let detail;
-  if (r.rhythm) {
+  if (r.type === 'game') {
+    detail = `Last tune: ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${r.score} pts · ${r.correct} of ${r.rounds} notes first try`;
+  } else if (r.rhythm) {
     const tend = r.meanErr == null ? '' : ` · timing ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
     detail = `${r.correct} of ${r.rounds} patterns clean · avg score ${Math.round(r.avgScore || 0)}%${tend}`;
   } else {
@@ -520,13 +526,14 @@ function renderStats() {
     : '<p class="muted">No note mistakes recorded in the last 30 days.</p>';
 
   // recent runs
-  const icon = { sight: '🎼', ear: '🎧', rhythm: '🥁', review: '🔁' };
+  const icon = { sight: '🎼', ear: '🎧', rhythm: '🥁', review: '🔁', game: '🎵' };
   const recent = runs.slice(-12).reverse();
   $('#runList').innerHTML = recent.length
     ? `<table><thead><tr><th>When</th><th>Exercise</th><th>Score</th><th>Detail</th></tr></thead><tbody>${recent.map((r) => {
       const d = new Date(r.start);
       const when = `${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const detail = r.rhythm
+      const detail = r.type === 'game' ? `${'★'.repeat(r.stars || 0)} ${r.score} pts`
+        : r.rhythm
         ? (r.meanErr == null ? '' : `${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`)
         : fmtSec(r.avgMs);
       return `<tr><td>${when}${r.sessionId ? ' 📅' : ''}</td><td>${icon[r.type] || ''} ${r.type}</td><td>${r.correct}/${r.rounds}</td><td>${detail}</td></tr>`;

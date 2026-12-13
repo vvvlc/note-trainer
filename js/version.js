@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.5.0';
+self.APP_VERSION = '2.6.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.6.0', date: '2026-12-13',
+    items: [
+      'New game: Hidden Melody 🎵. Read a mystery tune note by note; the title is revealed as you go and the piano plays the melody at the end',
+      '13 public-domain tunes (easy, medium, hard) for treble or bass clef, with combo, speed bonus, stars and best scores',
+      'Progress: new "Melody" filter',
+    ],
+  },
   {
     version: '2.5.0', date: '2026-12-13',
     items: [

@@ -5,6 +5,7 @@ const K_RUNS = 'nt.runs.v1';
 const K_WEAK = 'nt.weak.v1';
 const K_WEAK_RHYTHM = 'nt.weakRhythm.v1';
 const K_DAILY = 'nt.daily.v1';
+const K_GAMES = 'nt.games.v1';
 
 export const DEFAULTS = {
   // sight reading
@@ -86,10 +87,14 @@ export function saveDailyRecord(rec) {
   write(K_DAILY, list);
 }
 
+// Hidden Melody results: { ['songId:clef']: { completed, plays, best, stars, bestCombo, last } }
+export const loadGames = () => read(K_GAMES, {});
+export const saveGames = (g) => write(K_GAMES, g);
+
 export function exportAll() {
   return {
     app: 'note-trainer', version: 2, exported: new Date().toISOString(),
-    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(),
+    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(),
   };
 }
 
@@ -100,6 +105,7 @@ export function importAll(data) {
   if (data.weak) write(K_WEAK, data.weak);
   if (Array.isArray(data.weakRhythms)) write(K_WEAK_RHYTHM, data.weakRhythms);
   if (Array.isArray(data.daily)) write(K_DAILY, data.daily);
+  if (data.games) write(K_GAMES, data.games);
 }
 
 export function resetHistory() {
@@ -107,4 +113,5 @@ export function resetHistory() {
   write(K_WEAK, {});
   write(K_WEAK_RHYTHM, []);
   write(K_DAILY, []);
+  write(K_GAMES, {});
 }
