@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.2 · 2026-12-13
+Version 2.3 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -443,7 +443,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 - **Secure context:** Web Bluetooth and Web MIDI need HTTPS (or localhost).
 - **PWA:**
   - Manifest: standalone display, theme `#1d2433`, icons 192/512 PNG (512 also maskable) plus SVG.
-  - Service worker: network-first with cache fallback, pre-caching the app shell. Bump `VERSION` on every release.
+  - Service worker: network-first with cache fallback, pre-caching the app shell. It loads `js/version.js` with `importScripts` and names its cache `nt-<APP_VERSION>`, so each release gets a fresh cache and the old one is deleted on activate. Requests with a `check` query parameter bypass the service worker.
 - **Screen stays on:** a Screen Wake Lock is requested while the app is visible (when `keepAwake` is on) and always during a run or session. It is requested again on `visibilitychange`, and on the first pointer-down if the request was refused at load.
 - **Fonts:** Noto Music (Google Fonts) for the clef and rest glyphs. Everything else uses the system UI font.
 - **Theming:** light and dark via `prefers-color-scheme`. The paper card always stays cream with dark ink.
@@ -453,6 +453,22 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 - **Accessibility:** buttons have labels, SVGs have `aria-label`s, colour is never the only signal (text feedback accompanies it), and touch targets are ≥ 40 px.
 
 ---
+
+## 11a. Versioning, changelog and update notice
+
+- **Single source of truth:** `js/version.js` is a classic script (not a module) that sets `self.APP_VERSION` (semver, e.g. `2.3.0`) and `self.APP_CHANGELOG` (`[{ version, date, items: [string] }]`, newest first). `index.html` loads it before the app module, and the service worker loads it with `importScripts`. `CHANGELOG.md` mirrors it for readers of the repository.
+- **Release:** bump `APP_VERSION`, add a changelog entry (in `js/version.js` and `CHANGELOG.md`), then push to `main` and `gh-pages`.
+- **Display:**
+  - A small `vX.Y.Z` badge next to the app title; tapping it opens Settings → About.
+  - About shows the running version, the update status ("✓ up to date", "vX is available", or "could not reach the server (offline?)"), a **Check for updates** button, and the changelog. The running entry is tagged "running", and entries the server has but the phone doesn't are listed at the top.
+- **Update detection:**
+  - Fetch `js/version.js?check=<timestamp>` with `cache: 'no-store'`. The query string bypasses the service worker, the browser cache and the CDN.
+  - Evaluate the file with a private `self` object, then compare the versions numerically by part.
+  - Checks run at start, when the app returns to the foreground (at most once per 30 s), when the device comes back online, and every 10 minutes. Each check also calls `registration.update()`.
+- **Notice when a newer version is deployed:** a yellow banner under the header, "🔄 vX is available (running vY)", with the first changelog item of the new version, a **Reload** button and ✕.
+  - Reload asks for confirmation if an exercise or daily session is running; a running session is ended as incomplete first.
+  - Dismissing hides the banner until an even newer version appears.
+- **After an update:** if `localStorage['nt.lastSeenVersion']` is older than the running version, show "✨ Updated to vX (from vY)" with a **What's new** button that opens About. The running version is then stored as last seen.
 
 ## 12. Acceptance criteria
 
@@ -467,6 +483,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 9. The app works offline after the first load, and export → import restores all data.
 10. The screen does not turn off during practice (Wake Lock), on Chrome for Android.
 11. With the piano connected, ear-training notes sound from the piano and not from the phone, and they are not mistaken for the user playing.
+12. The header shows the running version. Within 10 minutes of a new deployment (or on reopening the app), a phone running an older version shows the update banner, and Reload brings up the new version and its "Updated" message.
 
 ---
 
@@ -489,6 +506,9 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 | `js/audio.js` | synth, clicks, audio/performance clock mapping |
 | `js/keyboard.js` | on-screen keyboard |
 | `js/store.js` | localStorage persistence, defaults, backup |
+| `js/version.js` | `APP_VERSION` and `APP_CHANGELOG` (classic script, shared with the service worker) |
+| `js/updates.js` | version comparison, deployed-version check, "just updated" detection, changelog HTML |
+| `CHANGELOG.md` | human-readable changelog (mirror of `js/version.js`) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA |
 
 **Exercise interface**, shared by all exercises so the daily session can drive any of them:

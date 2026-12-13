@@ -18,7 +18,9 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 | 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |
 | 💾 Data | Stored on the device; export/import a JSON backup |
 
-The full product and technical specification is in [docs/SPEC.md](docs/SPEC.md).
+The full product and technical specification is in [docs/SPEC.md](docs/SPEC.md). See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
+**Releasing:** bump `APP_VERSION` and add a changelog entry in `js/version.js` (and `CHANGELOG.md`), then `git push origin main main:gh-pages`. Phones running an older version show an "update available" banner within 10 minutes, or as soon as the app is reopened.
 
 ## Keeping the screen on
 

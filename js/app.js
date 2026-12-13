@@ -9,6 +9,7 @@ import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
 import { aggregate, summary, periodStarts, chartSvg, fmtSec, filterRuns, dailyStreak, doneToday, heat, heatSvg } from './stats.js';
 import { coachTips } from './coach.js';
+import { RUNNING_VERSION, CHANGELOG, watchForUpdates, justUpdatedFrom, changelogHtml } from './updates.js';
 
 const $ = (s) => document.querySelector(s);
 const S = loadSettings();
@@ -521,6 +522,61 @@ function showView(name) {
   }
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+
+// ---------- version & updates ----------
+function showBanner(html, { label, onClick, onDismiss }) {
+  $('#updateText').innerHTML = html;
+  $('#updateReload').textContent = label;
+  $('#updateReload').onclick = onClick;
+  $('#updateDismiss').onclick = () => { $('#updateBanner').hidden = true; onDismiss?.(); };
+  $('#updateBanner').hidden = false;
+}
+
+function openAbout() {
+  showView('settings');
+  requestAnimationFrame(() => $('#about').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
+// deployed: undefined = not checked yet, null = server unreachable, else { version, changelog }
+function renderAbout(deployed) {
+  $('#aboutVersion').textContent = RUNNING_VERSION;
+  let st = 'checking for updates…';
+  if (deployed === null) st = 'could not reach the server (offline?)';
+  else if (deployed) st = deployed.version === RUNNING_VERSION ? '✓ up to date' : `v${deployed.version} is available`;
+  $('#updateStatus').textContent = st;
+  // Include newer entries from the server so you can read what an update brings before reloading.
+  const newer = deployed ? deployed.changelog.filter((e) => !CHANGELOG.some((c) => c.version === e.version)) : [];
+  $('#changelog').innerHTML = changelogHtml([...newer, ...CHANGELOG]);
+}
+
+let dismissedUpdate = null;
+function onNewerVersion(d) {
+  if (dismissedUpdate === d.version) return;
+  const first = d.changelog.find((e) => e.version === d.version)?.items?.[0];
+  const esc = (s) => String(s).replace(/[&<>]/g, '');
+  showBanner(`🔄 <b>v${esc(d.version)}</b> is available (running v${RUNNING_VERSION})${first ? `<small>${esc(first)}</small>` : ''}`, {
+    label: 'Reload',
+    onClick: () => {
+      if ((session || freeRun) && !confirm('Reload now? The current exercise will stop.')) return;
+      if (session) session.quit();
+      location.reload();
+    },
+    onDismiss: () => { dismissedUpdate = d.version; },
+  });
+}
+
+$('#versionBadge').textContent = `v${RUNNING_VERSION}`;
+$('#versionBadge').addEventListener('click', openAbout);
+renderAbout(undefined);
+const checkNow = watchForUpdates(onNewerVersion, renderAbout);
+$('#checkUpdateBtn').addEventListener('click', () => { $('#updateStatus').textContent = 'checking…'; checkNow(); });
+const updatedFrom = justUpdatedFrom();
+if (updatedFrom) {
+  showBanner(`✨ Updated to <b>v${RUNNING_VERSION}</b> (from v${updatedFrom})`, {
+    label: 'What’s new',
+    onClick: () => { $('#updateBanner').hidden = true; openAbout(); },
+  });
+}
 
 // ---------- init ----------
 fillOctaveSelects();

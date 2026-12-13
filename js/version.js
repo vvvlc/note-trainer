@@ -1,0 +1,48 @@
+// Single source of truth for the app version and changelog.
+// Classic script (not a module) so both the page and the service worker (importScripts) can load it.
+// Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
+self.APP_VERSION = '2.3.0';
+self.APP_CHANGELOG = [
+  {
+    version: '2.3.0', date: '2026-12-13',
+    items: [
+      'App version shown in the header and in Settings → About, with this changelog',
+      'Banner when a newer version has been deployed than the one running on the phone (checked at start, when the app comes back to the foreground, and every 10 minutes)',
+      '"What’s new" message after an update',
+    ],
+  },
+  {
+    version: '2.2.0', date: '2026-12-13',
+    items: [
+      'The app’s notes (ear training, reference C, answer replays, on-screen keys) play on the connected piano instead of the phone',
+      'Settings: "Play the app’s notes on the piano" and piano volume',
+      'Notes echoed back by the piano are not counted as your answer',
+    ],
+  },
+  {
+    version: '2.1.0', date: '2026-12-13',
+    items: [
+      'Retry mistakes mixes weak notes with ordinary notes (never the same weak note twice in a row)',
+      'Failed rhythms are paired with fresh patterns during review',
+    ],
+  },
+  {
+    version: '2.0.0', date: '2026-12-13',
+    items: [
+      'Ear training: the app plays a note, chord or melody and you play it back',
+      'Rhythm exercise: notation, count-in, timing scored in milliseconds, latency calibration, TAP pad',
+      '15-minute daily practice: sight reading → ear → rhythm → retry mistakes, with pause, streak and calendar',
+      'Coach tips with one-tap setting changes; progress filtered by skill',
+      'Screen stays on while the app is open',
+      'Full specification in docs/SPEC.md',
+    ],
+  },
+  {
+    version: '1.0.0', date: '2026-12-12',
+    items: [
+      'Sight reading with treble, bass or both clefs, octave ranges, time limit, 1–6 notes as a chord or in order',
+      'Bluetooth MIDI connection to the Roland HP704; on-screen keyboard when no piano is connected',
+      'History with daily, weekly and monthly progress; mistakes tracked and repeated',
+    ],
+  },
+];

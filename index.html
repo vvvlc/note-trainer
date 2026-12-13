@@ -15,13 +15,19 @@
 </head>
 <body>
   <header class="top">
-    <h1>Note Trainer</h1>
+    <h1>Note Trainer <button type="button" id="versionBadge" class="version-badge" title="Version and changelog"></button></h1>
     <div class="conn">
       <span id="connStatus" class="pill"><i></i><span>No piano</span></span>
       <button id="btBtn" class="small" type="button" title="Connect Roland HP704 via Bluetooth MIDI">Bluetooth</button>
       <button id="midiBtn" class="small ghost" type="button" title="Use Web MIDI (USB cable or device already paired in Android)">MIDI</button>
     </div>
   </header>
+
+  <div id="updateBanner" class="update-banner" hidden>
+    <span id="updateText">A new version is available.</span>
+    <button type="button" id="updateReload" class="small primary">Reload</button>
+    <button type="button" id="updateDismiss" class="small ghost" aria-label="Dismiss">✕</button>
+  </div>
 
   <main>
     <!-- PRACTICE -->
@@ -193,6 +199,14 @@
           <p class="hint">Ear-training notes, replays and the reference C then come from the piano itself. Metronome clicks stay on the phone.</p>
         </fieldset>
 
+        <fieldset id="about">
+          <legend>ℹ️ About</legend>
+          <p>Version <b id="aboutVersion"></b> · <span id="updateStatus" class="muted"></span></p>
+          <div class="btn-row"><button type="button" id="checkUpdateBtn" class="small">Check for updates</button></div>
+          <h3 class="cl-title">What's new</h3>
+          <div id="changelog" class="changelog"></div>
+        </fieldset>
+
         <fieldset>
           <legend>💾 Data</legend>
           <p class="hint">History is stored in this browser only. Export a backup to move it to another device.</p>
@@ -260,6 +274,7 @@
   </nav>
 
   <div id="toast" class="toast" hidden></div>
+  <script src="js/version.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

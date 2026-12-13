@@ -1,8 +1,10 @@
-// Offline cache for the app shell. Bump VERSION when files change.
-const VERSION = 'nt-v4';
+// Offline cache for the app shell. The cache name follows the app version in js/version.js,
+// so every release (version bump) gets a fresh cache.
+importScripts('js/version.js');
+const VERSION = `nt-${self.APP_VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/music.js', 'js/store.js', 'js/midi.js', 'js/staff.js', 'js/keyboard.js', 'js/stats.js',
+  'js/version.js', 'js/app.js', 'js/music.js', 'js/store.js', 'js/midi.js', 'js/staff.js', 'js/keyboard.js', 'js/stats.js',
   'js/audio.js', 'js/notes-ex.js', 'js/rhythm.js', 'js/rhythm-ex.js', 'js/session.js', 'js/coach.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -19,6 +21,8 @@ self.addEventListener('activate', (e) => {
 // Network first (so updates on the server show up), cache as offline fallback.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // Update checks (js/version.js?check=…) always go to the network and are never cached.
+  if (new URL(e.request.url).searchParams.has('check')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
