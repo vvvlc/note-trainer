@@ -154,7 +154,7 @@ export class RhythmExercise {
   handleNote(m, ts = performance.now()) {
     const c = this.cur;
     if (!c || c.done) return;
-    const t = ts - (this.S.rhythm.latency || 0);
+    const t = ts - (this.ui.latency ? this.ui.latency() : this.S.rhythm.latency || 0);
     if (t < c.playStart - c.beatMs * 0.5) return; // ignore taps during reading / demo / early count-in
     c.taps.push(t);
     this.ui.kb.mark(m, 'good');

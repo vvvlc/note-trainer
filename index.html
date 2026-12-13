@@ -174,12 +174,18 @@
           </div>
           <label class="check"><input type="checkbox" name="rhythm.demo"> Play the rhythm once before I play (listening)</label>
           <label class="check"><input type="checkbox" name="rhythm.metronome"> Metronome clicks while I play</label>
+          <label>Metronome on the piano
+            <select name="rhythm.clickSound">
+              <option value="piano">Piano notes (high C / G)</option>
+              <option value="drums">Drum sounds (GM channel 10)</option>
+            </select>
+          </label>
           <div class="range-row">
             <span>Input latency <b id="latencyOut"></b></span>
             <button type="button" id="calibrateBtn" class="small">Calibrate</button>
             <button type="button" id="latencyResetBtn" class="small ghost">Reset</button>
           </div>
-          <p class="hint">Calibrate once with the piano connected so Bluetooth delay doesn't count as "late".</p>
+          <p class="hint">Calibrate once for each setup: with the piano connected (sounds come from the piano) and without it (sounds from the phone). Bluetooth delay then doesn't count as "late".</p>
         </fieldset>
 
         <fieldset>
@@ -196,7 +202,7 @@
           <label class="check"><input type="checkbox" name="pianoSound"> Play the app's notes on the piano when it is connected</label>
           <label>Piano volume <output data-for="pianoVelocity"></output>
             <input type="range" name="pianoVelocity" min="30" max="127" step="1"></label>
-          <p class="hint">Ear-training notes, replays and the reference C then come from the piano itself. Metronome clicks stay on the phone.</p>
+          <p class="hint">All app sounds then come from the piano itself: ear-training notes, replays, the reference C, the metronome, the count-in and the rhythm demo.</p>
         </fieldset>
 
         <fieldset id="about">

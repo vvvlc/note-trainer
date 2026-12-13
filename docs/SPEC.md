@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.3 · 2026-12-13
+Version 2.4 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -218,7 +218,7 @@ From top to bottom:
 
 - Any MIDI note-on, an on-screen key or the TAP pad counts as a tap. Only the onset time matters (MIDI event `timeStamp` when available).
 - Taps earlier than half a beat before play starts are ignored.
-- Each tap time is corrected by the calibrated input latency: `tap − latency`.
+- Each tap time is corrected by the calibrated latency of the active sound path (section 6.3): `tap − latency`.
 
 **Scoring**
 
@@ -304,7 +304,16 @@ Keys: `treble:C♯5`, `bass:E♭3`, `ear:F♯4`.
 
 ### 6.3 Output: the piano plays the app's notes
 
-When a piano is connected and `pianoSound` is on, every **note** the app plays (ear-training prompts, the reference C, the replay of a correct answer after a mistake, on-screen keyboard presses) is sent to the piano as MIDI and is **not** played by the phone. Metronome clicks and the rhythm demo tick stay on the phone.
+When a piano is connected and `pianoSound` is on, **every sound** the app makes is sent to the piano as MIDI and is **not** played by the phone:
+
+| Sound | On the piano (`rhythm.clickSound = piano`, default) | With `drums` (GM2 drum kit, channel 10) |
+|---|---|---|
+| Notes: ear-training prompts, reference C, answer replays, on-screen keys | the note itself, channel 1 | same |
+| Metronome / count-in click, beat 1 (accent) | C7 (96), channel 1, 80 ms | note 34 (metronome bell) |
+| Metronome / count-in click, other beats | G6 (91), channel 1, 80 ms | note 33 (metronome click) |
+| Rhythm demo tick | C5 (72), channel 1, 150 ms | note 76 (hi wood block) |
+
+Click velocity = `pianoVelocity × min(1.3, vol / 0.5) × (1.1 accent | 0.85 beat)`.
 
 - Messages: note-on `0x90 note velocity` on channel 1, then note-off `0x80 note 0` after the note's length. The piano keeps its currently selected tone.
 - Velocity = `pianoVelocity × min(1.3, vol / 0.32)`, clamped to 1–127.
@@ -315,6 +324,7 @@ When a piano is connected and `pianoSound` is on, every **note** the app plays (
 - **Stop:** stopping an exercise clears pending timers, calls `output.clear()` where supported, and sends note-offs for any note still sounding.
 - **Echo guard:** some instruments echo received notes to their MIDI out. An incoming note-on is ignored when the app sent the same note between 30 ms before and 150 ms after it arrived, so the app's own notes are never taken as the user's answer.
 - The ear-training response timer starts when the sent notes are due to have finished, exactly as with phone audio.
+- **Rhythm latency per sound path:** sounds from the piano reach the ear later (Bluetooth out), and taps arrive later (Bluetooth in). The calibration is therefore stored per path: `rhythm.latencyPiano` while sounds go to the piano, `rhythm.latency` while they come from the phone. Calibration measures and saves the active path, and scoring subtracts the active path's value from every tap.
 
 ### 6.4 Events
 
@@ -378,7 +388,9 @@ Action buttons change the settings, save them, refresh the Settings form and dis
 | `rhythm.measures` | 1 | 1, 2 |
 | `rhythm.demo` | true | play the pattern first |
 | `rhythm.metronome` | true | clicks while playing |
-| `rhythm.latency` | 0 | ms, set by calibration |
+| `rhythm.latency` | 0 | ms, set by calibration (sounds from the phone) |
+| `rhythm.latencyPiano` | 0 | ms, set by calibration (sounds from the piano) |
+| `rhythm.clickSound` | piano | piano (high notes), drums (GM channel 10) |
 | `retryMistakes` | true | |
 | `focusMistakes` | true | |
 | `keepAwake` | true | screen wake lock while the app is open |
@@ -482,7 +494,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 8. The Progress tab shows daily, weekly and monthly accuracy per skill, the weakest notes, the confusions, recent runs and coach tips. Tapping a coach action changes the setting.
 9. The app works offline after the first load, and export → import restores all data.
 10. The screen does not turn off during practice (Wake Lock), on Chrome for Android.
-11. With the piano connected, ear-training notes sound from the piano and not from the phone, and they are not mistaken for the user playing.
+11. With the piano connected, every app sound (notes, metronome, count-in, rhythm demo) comes from the piano and not from the phone, and none of it is mistaken for the user playing.
 12. The header shows the running version. Within 10 minutes of a new deployment (or on reopening the app), a phone running an older version shows the update banner, and Reload brings up the new version and its "Updated" message.
 
 ---

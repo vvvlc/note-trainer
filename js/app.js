@@ -3,7 +3,7 @@ import { noteName, midiName, makeNote } from './music.js';
 import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory } from './store.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
-import { playNote, unlockAudio, setNoteSink } from './audio.js';
+import { playNote, unlockAudio, setSoundSink } from './audio.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
@@ -232,15 +232,34 @@ function updateMistakeBadge() {
 }
 
 // ---------- connection ----------
-// App sounds (ear training, replays, on-screen keys) play on the piano itself when it is connected.
-setNoteSink(
-  (note, at, durMs, vol) => {
-    if (!S.pianoSound || !midi.canOutput) return false;
-    midi.sendNote(note, S.pianoVelocity * Math.min(1.3, vol / 0.32), at, durMs);
+// All app sounds play on the piano itself when it is connected (and the setting is on):
+// notes as piano notes; metronome clicks and the rhythm demo either as high piano notes or as GM drums (channel 10).
+const soundsOnPiano = () => S.pianoSound && midi.canOutput;
+const CLICK_NOTES = {
+  piano: { accent: 96, beat: 91, tick: 72, ch: 0 }, // C7 / G6 clicks, C5 for the rhythm demo
+  drums: { accent: 34, beat: 33, tick: 76, ch: 9 }, // GM2 metronome bell / click, hi wood block
+};
+setSoundSink(
+  (ev) => {
+    if (!soundsOnPiano()) return false;
+    const base = S.pianoVelocity;
+    if (ev.kind === 'note') {
+      midi.sendNote(ev.midi, base * Math.min(1.3, ev.vol / 0.32), ev.at, ev.durMs);
+    } else {
+      const map = CLICK_NOTES[S.rhythm.clickSound] || CLICK_NOTES.piano;
+      const note = ev.kind === 'tick' ? map.tick : ev.accent ? map.accent : map.beat;
+      const vel = base * Math.min(1.3, ev.vol / 0.5) * (ev.kind === 'click' ? (ev.accent ? 1.1 : 0.85) : 1);
+      midi.sendNote(note, vel, ev.at, ev.durMs, map.ch);
+    }
     return true;
   },
   () => midi.allNotesOff(),
 );
+
+// Input latency differs between phone sounds and piano sounds (Bluetooth adds delay both ways),
+// so each sound path has its own calibration.
+const latencyKey = () => (soundsOnPiano() ? 'latencyPiano' : 'latency');
+ui.latency = () => S.rhythm[latencyKey()] || 0;
 
 midi.addEventListener('status', (e) => {
   const { connected, names } = e.detail;
@@ -248,6 +267,7 @@ midi.addEventListener('status', (e) => {
   pill.classList.toggle('on', connected);
   pill.querySelector('span').textContent = connected ? names.join(', ') : 'No piano';
   setupInputs(activeEx);
+  refreshSettingsUi();
 });
 midi.addEventListener('note', (e) => routeNote(e.detail.midi, e.detail.ts));
 
@@ -344,7 +364,7 @@ function refreshSettingsUi() {
   for (const row of form.querySelectorAll('.range-row[data-clef]')) row.hidden = S.clef !== 'mixed' && row.dataset.clef !== S.clef;
   form.querySelectorAll('[name=multiMode]').forEach((r) => (r.disabled = S.notesCount < 2));
   form.querySelectorAll('[name="ear.multiMode"]').forEach((r) => (r.disabled = S.ear.notesCount < 2));
-  $('#latencyOut').textContent = `${S.rhythm.latency || 0} ms`;
+  $('#latencyOut').textContent = `phone ${S.rhythm.latency || 0} ms · piano ${S.rhythm.latencyPiano || 0} ms`;
 }
 
 form.addEventListener('input', (e) => {
@@ -378,18 +398,19 @@ $('#calibrateBtn').addEventListener('click', () => {
     freeRun = false;
     setRunning(false);
     if (res && res.latency != null) {
-      S.rhythm.latency = Math.max(-150, Math.min(400, res.latency));
+      const key = latencyKey();
+      S.rhythm[key] = Math.max(-150, Math.min(400, res.latency));
       saveSettings(S);
       refreshSettingsUi();
       ui.staff('');
-      ui.feedback(`<div class="result"><div class="big">${S.rhythm.latency} ms</div>Input latency saved (${res.n} taps matched).</div>`);
+      ui.feedback(`<div class="result"><div class="big">${S.rhythm[key]} ms</div>Latency for ${key === 'latencyPiano' ? 'sounds from the piano' : 'sounds from the phone'} saved (${res.n} taps matched).</div>`);
     } else if (res) {
       ui.feedback('Not enough taps matched the clicks — try again.');
     }
   });
 });
 $('#latencyResetBtn').addEventListener('click', () => {
-  S.rhythm.latency = 0;
+  S.rhythm[latencyKey()] = 0;
   saveSettings(S);
   refreshSettingsUi();
 });

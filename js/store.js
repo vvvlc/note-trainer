@@ -20,7 +20,7 @@ export const DEFAULTS = {
   // ear training
   ear: { timeLimit: 10, lo: 4, hi: 4, accidentals: false, notesCount: 1, multiMode: 'sequence', strictOctave: true, reference: false },
   // rhythm
-  rhythm: { bpm: 70, level: 1, beats: 4, measures: 1, demo: true, metronome: true, latency: 0 },
+  rhythm: { bpm: 70, level: 1, beats: 4, measures: 1, demo: true, metronome: true, latency: 0, latencyPiano: 0, clickSound: 'piano' },
   // daily session (minutes per part)
   daily: { sight: 6, ear: 4, rhythm: 3, review: 2 },
   // mistakes

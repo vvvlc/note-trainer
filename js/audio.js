@@ -1,13 +1,23 @@
 // Web Audio: simple piano-like synth, metronome click, and audio-clock <-> performance-clock mapping.
+// Every sound can be redirected to the connected piano through the sink (setSoundSink).
 
 let ctx = null;
-let noteSink = null; // (midi, atPerfMs, durMs, vol) => true if an external instrument played it
+// External sound sink (the connected piano). Receives { kind: 'note'|'click'|'tick', midi, accent, at (perf ms), durMs, vol }
+// and returns true when it played the sound, in which case the phone stays silent.
+let sink = null;
 let stopHook = null;
 
-/** Route notes to the piano when connected (see app.js). */
-export function setNoteSink(fn, onStop) {
-  noteSink = fn;
+/** Route all app sounds to the piano when connected (see app.js). */
+export function setSoundSink(fn, onStop) {
+  sink = fn;
   stopHook = onStop;
+}
+
+function toSink(ev, when) {
+  if (!sink) return false;
+  const c = audio();
+  const at = c ? audioToPerf(Math.max(when, c.currentTime)) : performance.now();
+  return sink({ ...ev, at });
 }
 let master = null;
 const active = new Set();
@@ -53,11 +63,8 @@ function track(node, stopAt) {
 
 // Piano-ish tone: a few decaying partials. when = audio time (0 = now).
 export function playNote(midi, when = 0, dur = 1.4, vol = 0.32) {
+  if (toSink({ kind: 'note', midi, durMs: dur * 1000, vol }, when)) return;
   const c = audio();
-  if (noteSink) {
-    const at = c ? audioToPerf(Math.max(when, c.currentTime)) : performance.now();
-    if (noteSink(midi, at, dur * 1000, vol)) return;
-  }
   if (!c) return;
   const t = Math.max(when, c.currentTime);
   const f = 440 * Math.pow(2, (midi - 69) / 12);
@@ -80,6 +87,7 @@ export function playNote(midi, when = 0, dur = 1.4, vol = 0.32) {
 
 // Metronome click (accent = first beat of measure).
 export function click(when = 0, accent = false, vol = 0.5) {
+  if (toSink({ kind: 'click', accent, durMs: 80, vol }, when)) return;
   const c = audio();
   if (!c) return;
   const t = Math.max(when, c.currentTime);
@@ -96,6 +104,7 @@ export function click(when = 0, accent = false, vol = 0.5) {
 
 // Short percussive "wood block" used to demo rhythms.
 export function tick(when = 0, vol = 0.5) {
+  if (toSink({ kind: 'tick', durMs: 150, vol }, when)) return;
   const c = audio();
   if (!c) return;
   const t = Math.max(when, c.currentTime);

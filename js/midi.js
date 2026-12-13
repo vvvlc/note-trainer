@@ -49,13 +49,15 @@ export class MidiHub extends EventTarget {
     return this.sent.some((s) => s.note === note && ts - s.t > -30 && ts - s.t < 150);
   }
 
-  /** Play a note on the piano at performance time `at` (ms) for `durMs`. */
-  sendNote(note, velocity, at, durMs) {
+  /** Play a note on the piano at performance time `at` (ms) for `durMs` (channel 0 = MIDI channel 1, 9 = drums). */
+  sendNote(note, velocity, at, durMs, channel = 0) {
     const vel = Math.max(1, Math.min(127, Math.round(velocity)));
+    const ch = channel & 0x0f;
+    const key = ch * 128 + note;
     (this.sent ||= []).push({ note, t: at });
     this.sounding ||= new Set();
-    this._send([0x90, note, vel], at, () => this.sounding.add(note));
-    this._send([0x80, note, 0], at + durMs, () => this.sounding.delete(note));
+    this._send([0x90 | ch, note, vel], at, () => this.sounding.add(key));
+    this._send([0x80 | ch, note, 0], at + durMs, () => this.sounding.delete(key));
   }
 
   /** Silence everything the app started (pending notes are cancelled). */
@@ -63,7 +65,7 @@ export class MidiHub extends EventTarget {
     for (const t of this.outTimers || []) clearTimeout(t);
     this.outTimers = [];
     for (const o of this.webMidiOutputs) { try { o.clear?.(); } catch { /* not supported */ } }
-    for (const note of this.sounding || []) this._send([0x80, note, 0], 0);
+    for (const key of this.sounding || []) this._send([0x80 | (key >> 7), key & 0x7f, 0], 0);
     this.sounding?.clear();
   }
 

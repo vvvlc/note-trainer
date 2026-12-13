@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.4.0 — 2026-12-13
+- With the piano connected, all app sounds come from the piano, including the rhythm metronome, count-in and rhythm demo
+- Setting: metronome on the piano as high piano notes or as drum sounds (GM channel 10)
+- Separate latency calibration for sounds from the phone and sounds from the piano
+
 ## 2.3.0 — 2026-12-13
 - App version shown in the header and in Settings → About, with this changelog
 - Banner when a newer version has been deployed than the one running on the phone (checked at start, when the app comes back to the foreground, and every 10 minutes)
