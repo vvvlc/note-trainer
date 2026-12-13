@@ -1,6 +1,14 @@
 // Web Audio: simple piano-like synth, metronome click, and audio-clock <-> performance-clock mapping.
 
 let ctx = null;
+let noteSink = null; // (midi, atPerfMs, durMs, vol) => true if an external instrument played it
+let stopHook = null;
+
+/** Route notes to the piano when connected (see app.js). */
+export function setNoteSink(fn, onStop) {
+  noteSink = fn;
+  stopHook = onStop;
+}
 let master = null;
 const active = new Set();
 
@@ -46,6 +54,10 @@ function track(node, stopAt) {
 // Piano-ish tone: a few decaying partials. when = audio time (0 = now).
 export function playNote(midi, when = 0, dur = 1.4, vol = 0.32) {
   const c = audio();
+  if (noteSink) {
+    const at = c ? audioToPerf(Math.max(when, c.currentTime)) : performance.now();
+    if (noteSink(midi, at, dur * 1000, vol)) return;
+  }
   if (!c) return;
   const t = Math.max(when, c.currentTime);
   const f = 440 * Math.pow(2, (midi - 69) / 12);
@@ -100,6 +112,7 @@ export function tick(when = 0, vol = 0.5) {
 }
 
 export function stopAll() {
+  stopHook?.();
   for (const n of active) {
     try { n.stop(); } catch { /* already stopped */ }
   }

@@ -30,6 +30,8 @@ export const DEFAULTS = {
   showNames: false,
   alwaysKeyboard: false,
   sound: true,
+  pianoSound: true, // play the app's notes on the connected piano instead of the phone
+  pianoVelocity: 80,
   keepAwake: true,
 };
 

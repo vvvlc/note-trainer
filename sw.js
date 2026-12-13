@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when files change.
-const VERSION = 'nt-v3';
+const VERSION = 'nt-v4';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/music.js', 'js/store.js', 'js/midi.js', 'js/staff.js', 'js/keyboard.js', 'js/stats.js',

@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.1 · 2026-12-13
+Version 2.2 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -302,7 +302,21 @@ Keys: `treble:C♯5`, `bass:E♭3`, `ear:F♯4`.
 - Covers USB-OTG cables and devices already connected through Android's MIDI service.
 - If MIDI permission was granted before, it is initialised silently at startup.
 
-### 6.3 Events
+### 6.3 Output: the piano plays the app's notes
+
+When a piano is connected and `pianoSound` is on, every **note** the app plays (ear-training prompts, the reference C, the replay of a correct answer after a mistake, on-screen keyboard presses) is sent to the piano as MIDI and is **not** played by the phone. Metronome clicks and the rhythm demo tick stay on the phone.
+
+- Messages: note-on `0x90 note velocity` on channel 1, then note-off `0x80 note 0` after the note's length. The piano keeps its currently selected tone.
+- Velocity = `pianoVelocity × min(1.3, vol / 0.32)`, clamped to 1–127.
+- **BLE:** BLE-MIDI has no scheduling, so each message is sent with `setTimeout` when it is due.
+  - Messages due at the same moment are batched into one packet (up to 4 messages): `[0x80 | ts[12:7]] then [0x80 | ts[6:0], status, data1, data2] …`, where ts = `performance.now()` mod 8192 ms.
+  - Packets are written with `writeValueWithoutResponse`, falling back to `writeValue`, through a promise chain so GATT writes never overlap.
+- **Web MIDI:** `output.send(msg, timestamp)` to every connected output, using the precise timestamp.
+- **Stop:** stopping an exercise clears pending timers, calls `output.clear()` where supported, and sends note-offs for any note still sounding.
+- **Echo guard:** some instruments echo received notes to their MIDI out. An incoming note-on is ignored when the app sent the same note between 30 ms before and 150 ms after it arrived, so the app's own notes are never taken as the user's answer.
+- The ear-training response timer starts when the sent notes are due to have finished, exactly as with phone audio.
+
+### 6.4 Events
 
 - Only note-on with velocity > 0 is used. The event carries `{ midi, velocity, ts }`, where `ts` is on the `performance.now()` timeline.
 - Notes are routed to the active exercise. With no exercise running, the key is highlighted and "You played X" is shown.
@@ -370,6 +384,8 @@ Action buttons change the settings, save them, refresh the Settings form and dis
 | `keepAwake` | true | screen wake lock while the app is open |
 | `alwaysKeyboard` | false | |
 | `sound` | true | synth for on-screen keys |
+| `pianoSound` | true | play the app's notes on the connected piano instead of the phone |
+| `pianoVelocity` | 80 | 30–127 (piano volume) |
 
 When loading, settings are merged with the defaults field by field (including nested objects), so new settings get their defaults.
 
@@ -418,6 +434,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
   - `audioTime = ctx.currentTime + (perf − now) / 1000 − outputLatency`
   - `outputLatency` falls back to `baseLatency`, then 0.
 - Every scheduled node is tracked, so stopping an exercise silences pending clicks.
+- `playNote` first offers the note to a **note sink** (set by the app). When the sink accepts it (piano connected and `pianoSound` on), the note goes to the piano as MIDI (section 6.3) and the synth stays silent. `stopAll()` also calls the sink's stop hook, which sends all notes off.
 
 ---
 
@@ -449,6 +466,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 8. The Progress tab shows daily, weekly and monthly accuracy per skill, the weakest notes, the confusions, recent runs and coach tips. Tapping a coach action changes the setting.
 9. The app works offline after the first load, and export → import restores all data.
 10. The screen does not turn off during practice (Wake Lock), on Chrome for Android.
+11. With the piano connected, ear-training notes sound from the piano and not from the phone, and they are not mistaken for the user playing.
 
 ---
 

@@ -3,7 +3,7 @@ import { noteName, midiName, makeNote } from './music.js';
 import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory } from './store.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
-import { playNote, unlockAudio } from './audio.js';
+import { playNote, unlockAudio, setNoteSink } from './audio.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
@@ -231,6 +231,16 @@ function updateMistakeBadge() {
 }
 
 // ---------- connection ----------
+// App sounds (ear training, replays, on-screen keys) play on the piano itself when it is connected.
+setNoteSink(
+  (note, at, durMs, vol) => {
+    if (!S.pianoSound || !midi.canOutput) return false;
+    midi.sendNote(note, S.pianoVelocity * Math.min(1.3, vol / 0.32), at, durMs);
+    return true;
+  },
+  () => midi.allNotesOff(),
+);
+
 midi.addEventListener('status', (e) => {
   const { connected, names } = e.detail;
   const pill = $('#connStatus');
@@ -523,7 +533,7 @@ midi.autoInit();
 updateWakeLock();
 
 // Debug/test hook (harmless): lets automated tests drive the app.
-window.noteTrainer = { get activeEx() { return activeEx; }, get session() { return session; }, routeNote, S };
+window.noteTrainer = { get activeEx() { return activeEx; }, get session() { return session; }, routeNote, S, midi };
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
