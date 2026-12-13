@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.4.0';
+self.APP_VERSION = '2.5.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.5.0', date: '2026-12-13',
+    items: [
+      'Focus mode: during an exercise only the music, a thin status line and the keyboard are shown',
+      'Landscape: the on-screen keyboard is now visible and its keys stretch to fill the width',
+      'The staff grows to use the free space (especially with the piano connected)',
+    ],
+  },
   {
     version: '2.4.0', date: '2026-12-13',
     items: [

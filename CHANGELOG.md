@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.5.0 — 2026-12-13
+- Focus mode: during an exercise only the music, a thin status line and the keyboard are shown
+- Landscape: the on-screen keyboard is now visible and its keys stretch to fill the width
+- The staff grows to use the free space (especially with the piano connected)
+
 ## 2.4.0 — 2026-12-13
 - With the piano connected, all app sounds come from the piano, including the rhythm metronome, count-in and rhythm demo
 - Setting: metronome on the piano as high piano notes or as drum sounds (GM channel 10)

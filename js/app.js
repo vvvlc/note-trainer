@@ -108,6 +108,9 @@ function defaultKeyboard() {
 }
 
 function setRunning(on) {
+  // Focus mode: while an exercise runs, only the music, a thin status line and the keyboard are shown.
+  document.body.classList.toggle('running', on);
+  $('#focusStop').hidden = !on || !!session;
   $('#home').hidden = on;
   $('#runControls').hidden = !on || !!session;
   $('#sessionBar').hidden = !session;
@@ -320,6 +323,7 @@ document.addEventListener('pointerdown', () => { if (!wakeLock) updateWakeLock()
 $('#startBtn').addEventListener('click', () => startFree(selectedExercise()));
 $('#mistakesBtn').addEventListener('click', startRetryMistakes);
 $('#stopBtn').addEventListener('click', stopFree);
+$('#focusStop').addEventListener('click', stopFree);
 $('#dailyBtn').addEventListener('click', startDaily);
 $('#pauseBtn').addEventListener('click', () => (session?.paused ? session.resume() : session?.pause()));
 $('#quitBtn').addEventListener('click', () => {

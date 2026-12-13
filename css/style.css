@@ -312,3 +312,34 @@ table.summary td { border-color: #e3e0d6; }
 .cl-entry ul { margin: 4px 0 0; padding-left: 20px; font-size: 14px; }
 .cl-entry li { margin: 2px 0; }
 .cl-tag { font-size: 11px; background: var(--accent); color: var(--accent-text); border-radius: 8px; padding: 0 6px; }
+
+/* ---------- focus mode: while an exercise runs, show only the music and the keyboard ---------- */
+.focus-stop { display: none; }
+body.running .top, body.running .tabs, body.running #home, body.running #runControls { display: none !important; }
+body.running main {
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+body.running #view-practice { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; max-width: none; width: 100%; }
+body.running .scorebar { margin: 0; align-items: center; font-size: 14px; gap: 8px; }
+body.running .focus-stop:not([hidden]) { display: inline-flex; padding: 3px 10px; font-size: 13px; }
+body.running .timer { margin: 0; height: 4px; flex: none; }
+body.running .session-bar { margin: 0; padding: 4px 8px; flex: none; }
+body.running .session-bar .small { padding: 3px 9px; font-size: 13px; }
+body.running .sb-progress { margin-top: 4px; height: 3px; }
+body.running .paper { flex: 1; min-height: 0; padding: 4px 6px; border-radius: 10px; }
+body.running .staff { flex: 1; min-height: 0; width: 100%; align-items: center; }
+body.running .staff svg { width: 100%; height: 100%; max-width: none; max-height: none; }
+body.running .feedback { min-height: 1.4em; font-size: 15px; padding: 2px 6px; }
+body.running .result .big { font-size: 34px; }
+body.running .intro { padding: 8px 0; }
+body.running .ear-placeholder { padding: 0; font-size: min(64px, 14vh); }
+body.running .kb-wrap { margin: 0 -8px; flex: none; }
+body.running .keyboard { padding: 0 8px 2px; }
+body.running .kb-inner { height: clamp(110px, 27vh, 200px); }
+body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
+@media (orientation: landscape) {
+  body.running .kb-inner { height: clamp(96px, 38vh, 190px); }
+  body.running .tap-pad { height: clamp(70px, 30vh, 150px); }
+  body.running .scorebar { font-size: 13px; }
+}

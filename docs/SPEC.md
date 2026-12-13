@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.4 · 2026-12-13
+Version 2.5 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -73,12 +73,23 @@ There are three tabs in a bottom navigation bar: **Practice**, **Settings** and 
 
 ### 3.2 Practice tab: running
 
-- The home controls are hidden. A free run shows a **Stop** button.
-- A daily session shows the **session bar** instead:
-  - icon, part name and step ("🎼 Sight reading · 1/4")
-  - time left in the part (m:ss; "finishing…" once the time is up)
-  - **Pause/Resume** and **Quit** (with confirmation)
-  - a progress bar for the whole session
+**Focus mode.** While an exercise, daily session or calibration runs, `body.running` is set and the screen shows only what's needed to play. This works in portrait and landscape.
+
+- **Hidden:** the app header, the tab bar, the daily card, the exercise picker and Start / Retry mistakes. Everything returns when the run ends.
+- **Shown, as a full-height column with no page scrolling:**
+  1. A thin status line: progress (`3 / 20` or `#4`), ✓/✗ counts, streak, and **✕ Stop** (free runs only).
+  2. In a daily session, the compact **session bar** above it:
+     - icon, part name and step ("🎼 Sight reading · 1/4")
+     - time left in the part (m:ss; "finishing…" once the time is up)
+     - **Pause/Resume** and **Quit** (with confirmation)
+     - a thin progress bar for the whole session
+  3. The 4 px timer bar.
+  4. The paper card, filling the remaining height. The staff SVG scales to fit both width and height, with one feedback line and the actions row under it.
+  5. The on-screen keyboard or TAP pad, when no piano is connected (or "Always show on-screen keyboard" is on).
+     - Keyboard height: `clamp(110px, 27vh, 200px)` in portrait, `clamp(96px, 38vh, 190px)` in landscape.
+     - TAP pad: `clamp(90px, 26vh, 170px)` in portrait, `clamp(70px, 30vh, 150px)` in landscape.
+- With the piano connected, the music gets the whole space below the status line.
+- Page padding respects the safe-area insets on every side.
 
 ### 3.3 Feedback conventions
 
@@ -93,7 +104,7 @@ There are three tabs in a bottom navigation bar: **Practice**, **Settings** and 
   - shown when no piano is connected, or when "Always show on-screen keyboard" is on
   - the range covers whole octaves (C…B) around the current exercise's notes
   - scrolls horizontally, with the scroll centred on the range
-  - white keys 40 px wide, black keys 26 px; C keys labelled (C4, C5, …)
+  - white key width = `clamp(32px, availableWidth / whiteKeyCount, 72px)`, recomputed on resize and rotation, so the keys fill the width in landscape and scroll only when they'd be narrower than 32 px; black keys are 62% of the white-key width; C keys labelled (C4, C5, …)
   - pressing a key plays a synth tone (unless sound is off, or during rhythm)
 - **TAP pad:** a large dashed button replaces the keyboard during rhythm exercises and latency calibration when no piano is connected. Any piano key also works as a tap.
 
@@ -496,6 +507,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 10. The screen does not turn off during practice (Wake Lock), on Chrome for Android.
 11. With the piano connected, every app sound (notes, metronome, count-in, rhythm demo) comes from the piano and not from the phone, and none of it is mistaken for the user playing.
 12. The header shows the running version. Within 10 minutes of a new deployment (or on reopening the app), a phone running an older version shows the update banner, and Reload brings up the new version and its "Updated" message.
+13. In landscape and portrait, during an exercise without a piano, the whole on-screen keyboard height is visible without scrolling the page, and only the status line, music and keyboard are shown.
 
 ---
 
