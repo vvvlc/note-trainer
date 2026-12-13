@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.0 · 2026-12-13
+Version 2.1 · 2026-12-13
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -240,9 +240,16 @@ From top to bottom:
 
 ### 4.4 Retry mistakes (review)
 
-- **Notes:** the pool is every weak note (weight > 0), grouped by clef. The `ear` group uses ear prompts; treble and bass use sight prompts. Always 1 note per prompt, using each group's time limit and octave rule.
-- **Rhythms:** weak patterns replayed in order of weight, highest first.
-- Free "Retry mistakes" button: up to 5 weak rhythms, then up to `min(20, 2 × weakNoteCount)` note prompts. Stop ends both steps.
+Mistakes are always **mixed with ordinary material**, so that a single remembered mistake can't be recognised just because it is the only thing being asked.
+
+- **Notes:**
+  - For every clef that has weak notes (`treble`, `bass`, `ear`), the pool is the normal pool for that clef from the current settings, plus any weak notes outside that range.
+  - Prompts use the normal settings for that exercise (notes per prompt, chord or sequence, time limit, octave rule).
+  - Each prompt's anchor note is a **weak note** with probability `min(0.5, 0.2 + 0.08 × liveWeakCount)`, or forced when 3 prompts in a row had none. Otherwise it is a **filler**: a random non-weak note from the pool.
+  - A weak note is never repeated in two consecutive prompts.
+  - "Live" weak notes are those whose weight is still > 0. When none are left, the review ends early ("all fixed").
+- **Rhythms:** take up to N weak patterns (highest weight first; N = 5 from the button, 3 in the daily session). Pair each with a freshly generated pattern in random order, so two failed patterns are never adjacent. Only failed patterns change their weak weight (pass −1, fail +1). A fresh pattern failed during review is added as a new weak rhythm (+2).
+- Free "Retry mistakes" button: the rhythm queue first, then `min(30, max(12, 4 × weakNoteCount))` note prompts. Stop ends both steps.
 
 ### 4.5 Weak-note weights
 
@@ -262,8 +269,8 @@ Keys: `treble:C♯5`, `bass:E♭3`, `ear:F♯4`.
 - **During a part:** the exercise runs endlessly. A part's clock only advances while an exercise is running; intros, pauses and backgrounding don't count.
 - **When the part's time is up:** the prompt in progress finishes normally, then the session moves to the next part. A prompt is never cut off.
 - **Review part:**
-  1. If there are weak rhythms, retry up to 3 of them first.
-  2. Then, if time remains (> 5 s) and weak notes exist, retry weak notes until time is up.
+  1. If there are weak rhythms, retry up to 3 of them first, each paired with a fresh pattern.
+  2. Then, if time remains (> 5 s) and weak notes exist, run the mixed note review until time is up, or until every weak note is fixed.
   3. If nothing is weak, show "🎉 No mistakes to review" and finish.
 - **Pause:** the current exercise stops, its partial run is saved, and the part clock freezes. Resume starts a fresh exercise for the rest of the part. Leaving the tab or switching app **pauses automatically**.
 - **Quit:** after confirmation, the session is saved as incomplete.

@@ -3,6 +3,18 @@ import { generatePattern, renderRhythm, onsets, patternLength, patternId, evalua
 import { addRun, loadWeakRhythms, saveWeakRhythms } from './store.js';
 import { audio, click, tick, perfToAudio, stopAll } from './audio.js';
 
+// Review queue: each failed pattern paired with a fresh one, in random order, never two failed ones in a row.
+function buildReviewQueue(maxWeak) {
+  const weak = loadWeakRhythms().filter((r) => r.w > 0).sort((a, b) => b.w - a.w).slice(0, maxWeak);
+  const q = [];
+  for (const r of weak.sort(() => Math.random() - 0.5)) {
+    if (Math.random() < 0.5) q.push({ weak: r.pattern }, { fresh: true });
+    else q.push({ fresh: true }, { weak: r.pattern });
+  }
+  for (let i = 1; i < q.length; i++) if (q[i].weak && q[i - 1].weak) q.splice(i, 0, { fresh: true });
+  return q;
+}
+
 export const weakRhythmCount = () => loadWeakRhythms().filter((r) => r.w > 0).length;
 
 function bumpWeakRhythm(pattern, delta) {
@@ -19,7 +31,7 @@ function bumpWeakRhythm(pattern, delta) {
 
 /**
  * env: { S, ui, onEnd(record) }
- * opts: { rounds (0 = endless), review: bool (replay failed patterns), sessionId }
+ * opts: { rounds (0 = endless), review: bool (failed patterns mixed with fresh ones), maxWeak, sessionId }
  */
 export class RhythmExercise {
   constructor(env, opts = {}) {
@@ -29,7 +41,8 @@ export class RhythmExercise {
     this.roundsLimit = opts.rounds ?? 0;
     this.review = !!opts.review;
     this.sessionId = opts.sessionId || null;
-    this.queue = this.review ? loadWeakRhythms().filter((r) => r.w > 0).sort((a, b) => b.w - a.w).map((r) => r.pattern) : null;
+    this.queue = this.review ? buildReviewQueue(opts.maxWeak || 5) : null;
+    if (this.review) this.roundsLimit = 0; // the queue decides the length
     this.timers = [];
     this.raf = 0;
     this.ended = false;
@@ -39,7 +52,7 @@ export class RhythmExercise {
   }
 
   get type() { return 'rhythm'; }
-  get empty() { return this.review && this.queue.length === 0; }
+  get empty() { return this.review && !this.queue.some((q) => q.weak); }
   keyboardRange() { return null; }
 
   later(fn, at) {
@@ -62,11 +75,12 @@ export class RhythmExercise {
     if (this.stopping || (this.roundsLimit > 0 && this.run.rounds >= this.roundsLimit)) return this.finish();
     if (this.review && this.queue.length === 0) return this.finish();
     const R = this.S.rhythm;
-    const pattern = this.review ? this.queue.shift() : generatePattern({ level: R.level, beats: R.beats, measures: R.measures });
+    const item = this.review ? this.queue.shift() : null;
+    const pattern = item?.weak || generatePattern({ level: R.level, beats: R.beats, measures: R.measures });
     const beatMs = 60000 / R.bpm;
     const sixteenth = beatMs / 4;
     const patMs = patternLength(pattern) * sixteenth;
-    const c = this.cur = { pattern, beatMs, sixteenth, patMs, taps: [], phase: 'read', done: false };
+    const c = this.cur = { pattern, isWeak: !!item?.weak, beatMs, sixteenth, patMs, taps: [], phase: 'read', done: false };
     this.updateScore();
     this.ui.kb.clearMarks();
     this.ui.timer(null);
@@ -158,7 +172,7 @@ export class RhythmExercise {
     run.scores.push(r.score);
     if (r.meanErr != null) { run.errs.push(r.meanErr); run.absErrs.push(r.meanAbsErr); }
     if (r.pass) run.correct++;
-    if (this.review) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
+    if (c.isWeak) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
     else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
     if (!r.pass) run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
     this.ui.mistakesChanged?.();

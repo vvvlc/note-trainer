@@ -93,12 +93,12 @@ export class DailySession {
     this.app.ui.actions('');
     let kind = p.type;
     if (p.type === 'review') {
-      // First replay failed rhythms (up to 3), then weak notes for the rest of the time.
+      // First failed rhythms (up to 3, mixed with fresh ones), then weak notes mixed with ordinary ones for the rest of the time.
       if (p.subStep === 0 && weakRhythmCount() > 0) kind = 'review-rhythm';
       else if (weakNoteCount() > 0) { kind = 'review-notes'; p.subStep = 1; }
       else return this.nothingToReview();
     }
-    const opts = { sessionId: this.rec.id, rounds: kind === 'review-rhythm' ? Math.min(3, weakRhythmCount()) : 0 };
+    const opts = { sessionId: this.rec.id, rounds: 0, maxWeak: 3 };
     p.runningSince = performance.now();
     this.ex = this.app.launch(kind, opts, (record) => this.exerciseEnded(record, kind));
   }

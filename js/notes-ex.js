@@ -67,7 +67,7 @@ export class NotesExercise {
   }
 
   get type() { return this.mode; }
-  get empty() { return this.groups.length === 0; }
+  get empty() { return this.groups.length === 0 || (this.mode === 'review' && this.groups.every((g) => !this.liveWeak(g).length)); }
 
   // Groups of candidate notes: { kind: sight|ear, clef, pool, cfg }
   buildGroups() {
@@ -81,16 +81,43 @@ export class NotesExercise {
     if (this.mode === 'ear') {
       return [{ kind: 'ear', clef: 'ear', pool: earPool(S.ear.lo, S.ear.hi, S.ear.accidentals), cfg: earCfg }];
     }
-    // review: weak notes only, one note at a time
+    // review: weak notes mixed with ordinary notes from the normal range, so a lone mistake isn't obvious
     const by = {};
     for (const v of Object.values(weak)) {
       if (v.w <= 0) continue;
       (by[v.clef] ||= []).push(makeNote(v.note.letter, v.note.octave, v.note.acc));
     }
-    return Object.entries(by).map(([clef, pool]) => ({
-      kind: clef === 'ear' ? 'ear' : 'sight', clef, pool,
-      cfg: { ...(clef === 'ear' ? earCfg : sightCfg), notesCount: 1 },
-    }));
+    return Object.entries(by).map(([clef, weakNotes]) => {
+      const normal = clef === 'ear' ? earPool(S.ear.lo, S.ear.hi, S.ear.accidentals) : notePool(S[clef].lo, S[clef].hi, S.accidentals);
+      const pool = [...normal, ...weakNotes.filter((w) => !normal.some((n) => sameNote(n, w)))];
+      return { kind: clef === 'ear' ? 'ear' : 'sight', clef, pool, weakNotes, cfg: clef === 'ear' ? earCfg : sightCfg };
+    });
+  }
+
+  // Review: chance that a prompt is built around a weak note (the rest are ordinary "filler" notes).
+  weakShare() {
+    const n = this.groups.reduce((a, g) => a + this.liveWeak(g).length, 0);
+    return Math.min(0.5, 0.2 + 0.08 * n);
+  }
+
+  liveWeak(g) {
+    return (g.weakNotes || []).filter((n) => (weak[noteKey(g.clef, n)]?.w || 0) > 0);
+  }
+
+  // Review anchor: a weak note (never the same one twice in a row) or a filler note.
+  reviewAnchor(group, avoid) {
+    // never repeat a weak note that was in the previous prompt
+    const live = this.liveWeak(group).filter((n) => !avoid.has(n.midi) && !(this.lastWeak && sameNote(n, this.lastWeak) && this.sinceWeak === 0));
+    this.sinceWeak = (this.sinceWeak ?? 0) + 1;
+    const forceWeak = this.sinceWeak >= 4; // at least one weak note every 4 prompts
+    if (live.length && (forceWeak || Math.random() < this.weakShare())) {
+      const anchor = weightedPick(live, (n) => this.weightOf(group.clef, n));
+      this.lastWeak = anchor;
+      this.sinceWeak = 0;
+      return anchor;
+    }
+    const fillers = group.pool.filter((n) => !avoid.has(n.midi) && !(group.weakNotes || []).some((w) => sameNote(w, n)));
+    return fillers.length ? fillers[Math.floor(Math.random() * fillers.length)] : group.pool[0];
   }
 
   keyboardRange() {
@@ -131,8 +158,11 @@ export class NotesExercise {
       group = this.groups[Math.floor(Math.random() * this.groups.length)];
       const prev = this.prompt;
       const avoid = prev && prev.clef === group.clef ? new Set(prev.notes.map((n) => n.midi)) : new Set();
-      const cands = group.pool.filter((n) => !avoid.has(n.midi));
-      anchor = weightedPick(cands.length ? cands : group.pool, (n) => this.weightOf(group.clef, n));
+      if (this.mode === 'review') anchor = this.reviewAnchor(group, avoid);
+      else {
+        const cands = group.pool.filter((n) => !avoid.has(n.midi));
+        anchor = weightedPick(cands.length ? cands : group.pool, (n) => this.weightOf(group.clef, n));
+      }
     }
     const { cfg, clef, pool } = group;
     const k = cfg.notesCount;

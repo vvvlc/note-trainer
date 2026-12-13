@@ -140,8 +140,8 @@ function startRetryMistakes() {
   unlockAudio();
   freeRun = true;
   setRunning(true);
-  const notesPart = () => launch('review-notes', { rounds: Math.min(20, notes * 2) }, (rec) => endFree(rec));
-  if (rhythms) launch('review-rhythm', { rounds: Math.min(5, rhythms) }, (rec) => (freeRun && !freeStop && notes ? notesPart() : endFree(rec)));
+  const notesPart = () => launch('review-notes', { rounds: Math.min(30, Math.max(12, notes * 4)) }, (rec) => endFree(rec));
+  if (rhythms) launch('review-rhythm', { maxWeak: 5 }, (rec) => (freeRun && !freeStop && notes ? notesPart() : endFree(rec)));
   else notesPart();
 }
 
