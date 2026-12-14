@@ -375,3 +375,4 @@ body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
 .feedback .combo { color: #6a4fd6; font-weight: 700; }
 .hm-result { font-size: 15px; line-height: 1.5; }
 .big-stars { font-size: 22px; }
+.picker-time { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 0 4px; color: #3a4150; }

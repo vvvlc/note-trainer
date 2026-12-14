@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.6 · 2026-12-13
+Version 2.7 · 2026-12-14
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -285,7 +285,11 @@ A sight-reading game, chosen as **🎵 Melody** on the Practice tab. It is not p
   - **Correct:** move to the next note.
     - First try: combo +1, points `round(10 × multiplier + speed bonus)`, where multiplier = `min(3, 1 + 0.5 × floor(combo / 5))` and the speed bonus is +5 under 1.2 s or +2 under 2.5 s, measured from when the note became current. Weak weight −1.
     - After a mistake on this note: 2 points.
-  - **Wrong key:** the combo resets to 0 and the note stays current (drawn red). The first mistake on a note records `{ kind: 'game', target, played }` and adds weak weight +2 on that clef. There is no game over.
+  - **Wrong key:** the combo resets to 0 and the note stays current (drawn red). **Every** wrong key records `{ kind: 'game', target, played }`. The note's weak weight (+2 on that clef) goes up only once per note. There is no game over.
+  - **Time per note** (`game.timeLimit`, 0 = off; set in Settings → Hidden Melody, or with chips on the tune list: off / 2 / 3 / 5 / 8 s):
+    - The timer bar counts down from when the note becomes current; a wrong key does not reset it.
+    - When it runs out: record `{ target, played: null }` (shown as "timeout" in confusions), add weak +2 unless the note already had a wrong key, reset the combo, count a timeout, and draw the note red.
+    - The correct key is highlighted with "⏱ Time's up — it was X". Input is ignored for 1 s, then the game moves to the next note. A timed-out note scores 0 and is not a first-try note.
 - **Completion:**
   - Stars from first-try accuracy: ≥ 95% ★★★, ≥ 80% ★★☆, otherwise ★☆☆.
   - The title is revealed, with the composer, score, accuracy, best combo and "new best!".
@@ -293,7 +297,8 @@ A sight-reading game, chosen as **🎵 Melody** on the Practice tab. It is not p
   - Buttons: **▶ Listen again**, **Next tune** (the next uncompleted tune after this one), **All tunes**.
 - **Saved data:**
   - `nt.games.v1['<id>:<clef>'] = { completed, plays, best, stars, bestCombo, last }`, included in backup export/import and cleared by Reset history.
-  - Each completed tune is a run record `{ type: 'game', song, clef, rounds: notes, correct: firstTry, score, stars, avgMs, bestStreak: bestCombo, mistakes, perClef }`.
+  - **Unfinished tunes count too:** leaving a tune with Stop or All tunes after at least one note or mistake saves a run with `partial: true` (rounds = notes reached, no stars and no best score). It shows as "unfinished" in Recent runs and in the Stop summary.
+  - Each completed tune is a run record `{ type: 'game', song, clef, rounds: notes, correct: firstTry, score, stars, avgMs, bestStreak: bestCombo, timeLimit, timeouts, mistakes, perClef }`.
   - Progress has a **Melody** skill filter. Recent runs show 🎵 and the stars and score. Stop shows the last tune's summary.
 
 ### 4.5 Weak-note weights
@@ -436,6 +441,7 @@ Action buttons change the settings, save them, refresh the Settings form and dis
 | `rhythm.latency` | 0 | ms, set by calibration (sounds from the phone) |
 | `rhythm.latencyPiano` | 0 | ms, set by calibration (sounds from the piano) |
 | `rhythm.clickSound` | piano | piano (high notes), drums (GM channel 10) |
+| `game.timeLimit` | 0 | Hidden Melody seconds per note, 0–15 in 0.5 s steps (0 = off) |
 | `retryMistakes` | true | |
 | `focusMistakes` | true | |
 | `keepAwake` | true | screen wake lock while the app is open |
@@ -544,6 +550,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 12. The header shows the running version. Within 10 minutes of a new deployment (or on reopening the app), a phone running an older version shows the update banner, and Reload brings up the new version and its "Updated" message.
 13. In landscape and portrait, during an exercise without a piano, the whole on-screen keyboard height is visible without scrolling the page, and only the status line, music and keyboard are shown.
 14. Hidden Melody: playing every note of a tune correctly completes it with ★★★, reveals its title in the tune list, plays the melody back, and saves a `game` run. A wrong key resets the combo without ending the game.
+15. Every wrong key and every timeout in any notes exercise (sight, ear, review, Hidden Melody) appears in the run's mistakes and in Common confusions; rhythm failures appear in rhythm accuracy and the rhythm retry queue.
 
 ---
 

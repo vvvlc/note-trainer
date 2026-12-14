@@ -41,6 +41,7 @@ const ui = {
     };
   },
   relayout: () => setupInputs(activeEx),
+  settingsChanged: () => settingsToForm(),
   score({ label, ok, bad, streak }) {
     $('#sbRound').textContent = label;
     $('#sbOk').textContent = ok;
@@ -174,7 +175,9 @@ function showRunSummary(r) {
   const pct = Math.round((100 * r.correct) / r.rounds);
   let detail;
   if (r.type === 'game') {
-    detail = `Last tune: ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${r.score} pts · ${r.correct} of ${r.rounds} notes first try`;
+    detail = r.partial
+      ? `Unfinished tune · ${r.score} pts · ${r.correct} of ${r.rounds} notes first try`
+      : `Last tune: ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} · ${r.score} pts · ${r.correct} of ${r.rounds} notes first try`;
   } else if (r.rhythm) {
     const tend = r.meanErr == null ? '' : ` · timing ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
     detail = `${r.correct} of ${r.rounds} patterns clean · avg score ${Math.round(r.avgScore || 0)}%${tend}`;
@@ -532,7 +535,7 @@ function renderStats() {
     ? `<table><thead><tr><th>When</th><th>Exercise</th><th>Score</th><th>Detail</th></tr></thead><tbody>${recent.map((r) => {
       const d = new Date(r.start);
       const when = `${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const detail = r.type === 'game' ? `${'★'.repeat(r.stars || 0)} ${r.score} pts`
+      const detail = r.type === 'game' ? (r.partial ? `unfinished · ${r.score} pts` : `${'★'.repeat(r.stars || 0)} ${r.score} pts`)
         : r.rhythm
         ? (r.meanErr == null ? '' : `${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`)
         : fmtSec(r.avgMs);

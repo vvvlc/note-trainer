@@ -191,6 +191,13 @@
         </fieldset>
 
         <fieldset>
+          <legend>🎵 Hidden Melody</legend>
+          <label>Time per note <output data-for="game.timeLimit" data-fmt="sec"></output>
+            <input type="range" name="game.timeLimit" min="0" max="15" step="0.5"></label>
+          <p class="hint">0 = no limit. When the time runs out the note counts as missed, the combo resets and the game moves to the next note. You can also change this on the tune list.</p>
+        </fieldset>
+
+        <fieldset>
           <legend>🔁 Mistakes</legend>
           <label class="check"><input type="checkbox" name="retryMistakes"> Repeat missed notes later in the same run</label>
           <label class="check"><input type="checkbox" name="focusMistakes"> Show weak notes more often</label>

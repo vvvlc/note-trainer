@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.6.0';
+self.APP_VERSION = '2.7.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.7.0', date: '2026-12-14',
+    items: [
+      'Hidden Melody: optional time per note (off, 2, 3, 5, 8 s on the tune list, or any value in Settings). A timed-out note counts as missed and the game moves on',
+      'Hidden Melody: every wrong key is now counted in statistics, not just the first one on a note',
+      'Hidden Melody: a tune you leave before the end is saved as an unfinished run, so its mistakes still show in Progress',
+    ],
+  },
   {
     version: '2.6.0', date: '2026-12-13',
     items: [
