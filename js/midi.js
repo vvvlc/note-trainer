@@ -45,7 +45,7 @@ export class MidiHub extends EventTarget {
   // If the instrument echoes notes it receives back to its MIDI out, don't treat them as the user playing.
   _isEcho(note, ts) {
     const now = performance.now();
-    this.sent = (this.sent || []).filter((s) => now - s.t < 1000);
+    this.sent = (this.sent || []).filter((s) => now - s.t < 3000);
     return this.sent.some((s) => s.note === note && ts - s.t > -30 && ts - s.t < 150);
   }
 

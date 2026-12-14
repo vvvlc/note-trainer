@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.7 · 2026-12-14
+Version 2.8 · 2026-12-14
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -170,15 +170,23 @@ From top to bottom:
 ### 4.2 Ear training ("play the note you hear")
 
 - The pool is every MIDI note in the configured octaves: naturals only, or all 12 pitch classes with "Include black keys" (spelled with sharps).
-- Before the first prompt the staff shows 🎧, with the text "Listen… then play the same note" and a **🔊 Replay** button.
-- Playback through the Web Audio synth:
-  - Optional reference C4 first (1.0 s, then a 1.1 s gap), not repeated on replay.
-  - Melody mode: notes 0.7 s apart.
-  - Chord mode: all notes together.
-- The response timer starts **after playback ends**. Notes played earlier still count.
+- **Every prompt runs in clearly separated stages.** Each stage has its own icon and label in place of the staff, so you always know what you're hearing. Sounds go to the piano when it is connected.
+
+| Stage | Screen | Sound | Starts |
+|---|---|---|---|
+| ready | ⏳ "Next note…" | silence | when the prompt is created |
+| ref (only with "reference C4") | 🔈 "Reference: C4 (not the answer)", grey | C4 for 0.8 s, softer (vol 0.26 ≈ velocity 65) | 0.7 s after ready |
+| listen | 🎧 "Listen to the note(s)", blue | the target: melody notes 0.7 s apart, or a chord | 0.9 s after the reference ends (or at once without reference) |
+| turn | 🎹 "Your turn — play the same note / the notes in order / together", green | silence | when the target has finished (1.0 s after the last melody note, 1.3 s after a chord) |
+
+- **Input before "Your turn" is ignored.** It is not an answer and not a mistake; the feedback shows "⏳ Not yet — wait for “Your turn”".
+- The response timer (if any) starts at "Your turn". **🔊 Replay** is enabled only during "Your turn". It replays the target without the reference (listen → turn) and restarts the timer.
 - Matching works as in sight reading, with its own settings (time limit, octave strictness, number of notes, melody or chord).
 - After the answer, the notes are revealed on a staff with their names. The clef is treble if the average MIDI ≥ 60, otherwise bass.
-- On a mistake, the correct notes are played again automatically so the ear hears the answer.
+- **After a correct answer:** "✓ 1.2 s — G4", then the next prompt after 1.2 s.
+- **After a mistake or timeout:** the feedback reads "✗ You played F4 · listen, the right note: E4" (or "⏱ Time's up · …").
+  - Your own wrong note is left to ring out first. The correct note(s) play 1.0 s later (0.4 s after a timeout), melody notes 0.6 s apart.
+  - Then 1.6 s of silence before the next prompt's "Next note…", so the answer replay, the reference C4 and the next note are never run together.
 - Ear mistakes are stored as weak notes with the clef `ear`, keyed by the sharp spelling.
 
 ### 4.3 Rhythm
@@ -540,7 +548,7 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 2. Connecting the HP704 through the Bluetooth button turns the status pill green with the device name, hides the on-screen keyboard, and piano keys answer prompts.
 3. Sight reading draws notes at the correct staff positions with ledger lines for both clefs. Examples: G1 sits below 3 ledger lines in bass; C6 sits on 2 ledger lines above treble; middle C has 1 ledger line in both clefs.
 4. A wrong key shows the played note faded red, reveals the answer, records the mistake, and brings the note back 3 prompts later.
-5. Ear training plays the note, waits for playback before starting the timer, accepts the same pitch, and reveals the note on a staff.
+5. Ear training plays the note, waits for playback before starting the timer, accepts the same pitch, and reveals the note on a staff. Keys pressed before "Your turn" are ignored, and after a mistake the correct note and the next prompt are separated by a clear pause.
 6. Rhythm: playing exactly on the expected onsets at 100 BPM scores 100% "right on the beat". Missing the first note gives "1 missed".
 7. The daily session runs all enabled parts in order and never cuts a prompt off. Backgrounding the app pauses it. The review part retries failed rhythms and then weak notes. Completing it marks today ✓ in the calendar and increases the streak.
 8. The Progress tab shows daily, weekly and monthly accuracy per skill, the weakest notes, the confusions, recent runs and coach tips. Tapping a coach action changes the setting.

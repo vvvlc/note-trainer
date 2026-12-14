@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.8.0 — 2026-12-14
+- Ear training shows each step clearly: ⏳ Next note → 🔈 Reference C4 (not the answer) → 🎧 Listen → 🎹 Your turn
+- Keys pressed before “Your turn” are ignored (not counted as mistakes)
+- After a mistake: your note rings out, then the right note is played and labelled, then a pause before the next prompt
+- The reference C4 is a little softer than the note you have to find
+
 ## 2.7.0 — 2026-12-14
 - Hidden Melody: optional time per note (off, 2, 3, 5, 8 s on the tune list, or any value in Settings). A timed-out note counts as missed and the game moves on
 - Hidden Melody: every wrong key is now counted in statistics, not just the first one on a note

@@ -208,38 +208,59 @@ export class NotesExercise {
     this.startTimer();
   }
 
+  // Ear prompt in clearly separated stages: (reference C4) → listen → your turn.
+  // Keys pressed before "your turn" are ignored, so an early press never counts as an answer.
   presentEar(replay = false) {
     const p = this.prompt;
     const S = this.S;
     const c = audio();
     p.listening = true;
-    if (!replay) {
-      this.ui.staff(`<div class="ear-placeholder" aria-hidden="true">🎧</div>`);
-      this.ui.timer(null);
-    }
-    this.ui.feedback(`<span class="muted">Listen… then play ${p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'the notes together' : 'the notes in order') : 'the same note'}</span>`);
-    this.ui.actions(`<button type="button" class="small" data-act="replay">🔊 Replay</button>`, { replay: () => !p.done && this.presentEar(true) });
-    let t = (c ? c.currentTime : 0) + 0.12;
-    if (S.ear.reference && !replay) {
-      playNote(60, t, 1.0);
-      t += 1.1;
-    }
-    if (p.cfg.multiMode === 'chord') {
-      p.notes.forEach((n) => playNote(n.midi, t, 1.6));
-      t += 1.2;
-    } else {
-      p.notes.forEach((n, i) => playNote(n.midi, t + i * 0.7, 1.0));
-      t += p.notes.length * 0.7;
-    }
-    const doneAt = c ? audioToPerf(t) : performance.now();
-    if (!replay) {
-      this.later(() => {
-        if (p.done) return;
+    cancelAnimationFrame(this.raf);
+    this.ui.timer(null);
+    const what = p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'the notes together' : 'the notes in order') : 'the same note';
+    const setReplay = (enabled) => this.ui.actions(
+      `<button type="button" class="small" data-act="replay"${enabled ? '' : ' disabled'}>🔊 Replay</button>`,
+      { replay: () => !p.done && !p.listening && this.presentEar(true) },
+    );
+    setReplay(false);
+
+    const stage = (phase) => {
+      if (p.done || p !== this.prompt) return;
+      p.stage = phase;
+      const view = {
+        ready: ['⏳', 'Next note…', 'muted'],
+        ref: ['🔈', 'Reference: C4 (not the answer)', 'ear-ref'],
+        listen: ['🎧', p.notes.length > 1 ? 'Listen to the notes' : 'Listen to the note', 'ear-listen'],
+        turn: ['🎹', `Your turn — play ${what}`, 'ear-turn'],
+      }[phase];
+      this.ui.staff(`<div class="ear-stage ${view[2]}" aria-live="polite"><span class="ear-icon">${view[0]}</span><span class="ear-label">${view[1]}</span></div>`);
+      this.ui.feedback(phase === 'turn' ? '' : '<span class="muted">Wait for “Your turn”</span>');
+      if (phase === 'turn') {
         p.listening = false;
         p.start = performance.now();
+        setReplay(true);
         this.startTimer();
-      }, Math.max(0, doneAt - performance.now()));
+      }
+    };
+
+    const now = c ? c.currentTime : 0;
+    let t = now + (replay ? 0.2 : 0.7); // a moment of silence before every new prompt
+    const at = (audioTime, phase) => this.later(() => stage(phase), Math.max(0, (c ? audioToPerf(audioTime) : performance.now()) - performance.now()));
+    stage(replay ? 'listen' : 'ready');
+    if (S.ear.reference && !replay) {
+      at(t, 'ref');
+      playNote(60, t, 0.8, 0.26);
+      t += 0.8 + 0.9; // reference, then a clear gap before the note to find
     }
+    at(t, 'listen');
+    if (p.cfg.multiMode === 'chord') {
+      p.notes.forEach((n) => playNote(n.midi, t, 1.6));
+      t += 1.3;
+    } else {
+      p.notes.forEach((n, i) => playNote(n.midi, t + i * 0.7, 1.0));
+      t += (p.notes.length - 1) * 0.7 + 1.0;
+    }
+    at(t, 'turn');
   }
 
   startTimer() {
@@ -279,6 +300,11 @@ export class NotesExercise {
   handleNote(m) {
     const p = this.prompt;
     if (!p || p.done) return;
+    if (p.kind === 'ear' && p.listening) {
+      // Too early: the app is still playing. Ignore it (not a mistake) and say so.
+      this.ui.feedback('<span class="warn">⏳ Not yet — wait for “Your turn”</span>');
+      return;
+    }
     const kb = this.ui.kb;
     if (p.cfg.multiMode === 'sequence' && p.notes.length > 1) {
       if (this.matches(p.notes[p.idx], m)) {
@@ -367,11 +393,19 @@ export class NotesExercise {
     else this.ui.feedback(`<span class="bad">✗ You played ${midiName(played)} — it was ${names}</span>`);
 
     if (p.kind === 'ear' && !success) {
-      // Let the ear hear the right answer again.
+      // Let your own (wrong) note ring out first, then play the right answer, clearly labelled,
+      // then leave a pause so the next prompt is not mixed up with this one.
       const c = audio();
-      if (c) p.notes.forEach((n, i) => playNote(n.midi, c.currentTime + 0.25 + (p.cfg.multiMode === 'chord' ? 0 : i * 0.5), 0.9));
+      const lead = reason === 'timeout' ? 0.4 : 1.0;
+      const chord = p.cfg.multiMode === 'chord';
+      const len = chord ? 1.2 : (p.notes.length - 1) * 0.6 + 0.9;
+      const what = reason === 'timeout' ? `⏱ Time's up` : `✗ You played ${midiName(played)}`;
+      this.ui.feedback(`<span class="bad">${what}</span> <span class="muted">· listen, the right note${p.notes.length > 1 ? 's' : ''}:</span> <b>${names}</b>`);
+      if (c) p.notes.forEach((n, i) => playNote(n.midi, c.currentTime + lead + (chord ? 0 : i * 0.6), 0.9));
+      this.later(() => this.next(), (lead + len + 1.6) * 1000);
+      return;
     }
-    this.later(() => this.next(), success ? (p.kind === 'ear' ? 900 : 450) : 1900);
+    this.later(() => this.next(), success ? (p.kind === 'ear' ? 1200 : 450) : 1900);
   }
 
   updateScore() {

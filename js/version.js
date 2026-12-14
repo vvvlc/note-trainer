@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.7.0';
+self.APP_VERSION = '2.8.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.8.0', date: '2026-12-14',
+    items: [
+      'Ear training shows each step clearly: ⏳ Next note → 🔈 Reference C4 (not the answer) → 🎧 Listen → 🎹 Your turn',
+      'Keys pressed before “Your turn” are ignored (not counted as mistakes)',
+      'After a mistake: your note rings out, then the right note is played and labelled, then a pause before the next prompt',
+      'The reference C4 is a little softer than the note you have to find',
+    ],
+  },
   {
     version: '2.7.0', date: '2026-12-14',
     items: [

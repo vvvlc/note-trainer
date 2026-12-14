@@ -376,3 +376,15 @@ body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
 .hm-result { font-size: 15px; line-height: 1.5; }
 .big-stars { font-size: 22px; }
 .picker-time { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 0 4px; color: #3a4150; }
+
+/* ear training stages */
+.ear-stage { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 0 6px; text-align: center; }
+.ear-icon { font-size: min(60px, 13vh); line-height: 1; }
+.ear-label { font-size: 18px; font-weight: 700; color: #3a4150; }
+.ear-ref .ear-label { color: #7a7f8c; font-weight: 600; }
+.ear-listen .ear-label { color: #3157d5; }
+.ear-turn .ear-label { color: #1f8a4c; }
+.ear-turn .ear-icon { animation: turnPop .35s ease-out; }
+@keyframes turnPop { from { transform: scale(.7); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ear-turn .ear-icon { animation: none; } }
+.feedback .warn { color: #b06d00; font-weight: 600; }
