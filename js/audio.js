@@ -120,6 +120,16 @@ export function tick(when = 0, vol = 0.5) {
   track(o, [t, t + 0.14]);
 }
 
+/** What the browser reports about audio output (null when unknown). */
+export function audioInfo() {
+  const c = ctx;
+  return {
+    outputLatencyMs: c && typeof c.outputLatency === 'number' ? Math.round(c.outputLatency * 1000) : null,
+    baseLatencyMs: c && typeof c.baseLatency === 'number' ? Math.round(c.baseLatency * 1000) : null,
+    sampleRate: c ? c.sampleRate : null,
+  };
+}
+
 export function stopAll() {
   stopHook?.();
   for (const n of active) {

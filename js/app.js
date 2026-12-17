@@ -3,7 +3,9 @@ import { noteName, midiName, makeNote } from './music.js';
 import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory } from './store.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
-import { playNote, unlockAudio, setSoundSink } from './audio.js';
+import { playNote, unlockAudio, setSoundSink, audioInfo } from './audio.js';
+import { setStorageErrorHandler, storageStatus, onDataChange, getDataVersion } from './log.js';
+import { buildAiExport } from './ai-export.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { MelodyGame } from './game-ex.js';
@@ -23,9 +25,9 @@ let freeStop = false; // user pressed Stop (do not chain to the next review step
 let wakeLock = null;
 
 // ---------- UI facade used by exercises ----------
-const kb = new VirtualKeyboard($('#keyboard'), (m, ts) => {
+const kb = new VirtualKeyboard($('#keyboard'), (m, ts, source) => {
   if (S.sound && !(activeEx && activeEx.type === 'rhythm')) playNote(m, 0, 1.0, 0.3);
-  routeNote(m, ts);
+  routeNote(m, ts, source);
 });
 
 const ui = {
@@ -61,6 +63,13 @@ const ui = {
     p.classList.add(ok ? 'flash-ok' : 'flash-bad');
   },
   mistakesChanged: () => updateMistakeBadge(),
+  // Recorded on every run (see runlog.js).
+  runInfo: () => ({
+    playerName: (S.playerName || '').trim() || null,
+    appVersion: RUNNING_VERSION,
+    audio: { output: soundsOnPiano() ? 'piano' : 'phone', ...audioInfo() },
+  }),
+  latencyInfo: () => ({ key: latencyKey(), ms: S.rhythm[latencyKey()] || 0, soundsOnPiano: soundsOnPiano() }),
 };
 
 function toast(msg, ms = 2600) {
@@ -71,8 +80,9 @@ function toast(msg, ms = 2600) {
   toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
-function routeNote(m, ts = performance.now()) {
-  if (activeEx) return activeEx.handleNote(m, ts);
+// source: 'ble' | 'web-midi' | 'onscreen-key' | 'tap-pad' (ts is the input event's own performance.now() timestamp)
+function routeNote(m, ts = performance.now(), source = null) {
+  if (activeEx) return activeEx.handleNote(m, ts, source);
   kb.clearMarks();
   kb.mark(m, 'hint');
   if (!session) ui.feedback(`<span class="muted">You played ${midiName(m)}</span>`);
@@ -117,6 +127,11 @@ function setRunning(on) {
   document.body.classList.toggle('running', on);
   $('#focusStop').hidden = !on || !!session;
   $('#home').hidden = on;
+  // The player can't be changed mid-run; the name stays visible in the status line.
+  $('#playerName').disabled = on;
+  const pn = (S.playerName || '').trim();
+  $('#sbPlayer').hidden = !on || !pn;
+  $('#sbPlayer').textContent = pn ? `👤 ${pn}` : '';
   $('#runControls').hidden = !on || !!session;
   $('#sessionBar').hidden = !session;
   updateWakeLock();
@@ -281,7 +296,7 @@ midi.addEventListener('status', (e) => {
   setupInputs(activeEx);
   refreshSettingsUi();
 });
-midi.addEventListener('note', (e) => routeNote(e.detail.midi, e.detail.ts));
+midi.addEventListener('note', (e) => routeNote(e.detail.midi, e.detail.ts, e.detail.source));
 
 $('#btBtn').addEventListener('click', async () => {
   try {
@@ -305,7 +320,7 @@ $('#tapPad').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   $('#tapPad').classList.add('down');
   setTimeout(() => $('#tapPad').classList.remove('down'), 90);
-  routeNote(60, e.timeStamp);
+  routeNote(60, e.timeStamp, 'tap-pad');
 });
 
 // ---------- keep the screen on ----------
@@ -428,19 +443,25 @@ $('#latencyResetBtn').addEventListener('click', () => {
   refreshSettingsUi();
 });
 
-$('#exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(exportAll(), null, 2)], { type: 'application/json' });
+function downloadFile(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `note-trainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = name;
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+$('#exportBtn').addEventListener('click', async () => {
+  const data = await exportAll();
+  downloadFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), `note-trainer-backup-${new Date().toISOString().slice(0, 10)}.json`);
 });
 $('#importFile').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   try {
-    importAll(JSON.parse(await f.text()));
+    await importAll(JSON.parse(await f.text()));
     toast('Backup imported — reloading…');
     setTimeout(() => location.reload(), 800);
   } catch (err) {
@@ -448,13 +469,92 @@ $('#importFile').addEventListener('change', async (e) => {
   }
   e.target.value = '';
 });
-$('#resetBtn').addEventListener('click', () => {
+$('#resetBtn').addEventListener('click', async () => {
   if (!confirm('Delete all history, mistakes and daily sessions? This cannot be undone.')) return;
-  resetHistory();
+  await resetHistory();
   reloadWeak();
   renderHome();
   renderStats();
   toast('History cleared');
+});
+
+// ---------- storage status & problems ----------
+setStorageErrorHandler((msg, err) => {
+  console.warn(msg, err);
+  $('#storageText').textContent = `⚠️ ${msg}`;
+  $('#storageBanner').hidden = false;
+});
+$('#storageDismiss').addEventListener('click', () => { $('#storageBanner').hidden = true; });
+
+const fmtSize = (b) => (b == null ? '?' : b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+let persistRequested = false;
+async function renderStorageStatus(request = false) {
+  const st = await storageStatus(request);
+  if (request) persistRequested = true;
+  const parts = [];
+  if (st.persisted === true) parts.push('<span class="ok">Persistent storage: granted ✓</span> (Chrome will not clear it to free space)');
+  else if (st.persisted === false) parts.push(`<span class="warn">Persistent storage: not granted</span>${persistRequested ? ' (requested; Chrome decides, installing the app to the home screen helps)' : ''}. Chrome may clear data if the phone runs very low on space; keep backups.`);
+  else parts.push('<span class="warn">Persistent storage: unknown</span> (not supported by this browser)');
+  if (st.usage != null) parts.push(`Using ${fmtSize(st.usage)}${st.quota ? ` of ${fmtSize(st.quota)} available` : ''}.`);
+  $('#storageStatus').innerHTML = parts.join(' ');
+  return st;
+}
+
+// ---------- export for AI analysis ----------
+// The file is prepared in advance so the tap can open the share sheet immediately (sharing needs the tap).
+let aiPrepared = null;
+let aiBuildToken = null;
+let aiRebuildTimer = 0;
+const aiRange = () => $('#aiRange').value;
+const settingsVisible = () => !$('#view-settings').hidden;
+
+async function prepareAiExport() {
+  const token = {};
+  aiBuildToken = token;
+  const range = aiRange();
+  const version = getDataVersion();
+  $('#aiExportBtn').disabled = true;
+  $('#aiStatus').textContent = 'Preparing…';
+  try {
+    const { text, filename, counts } = await buildAiExport(range === 'all' ? null : Number(range));
+    if (aiBuildToken !== token) return aiPrepared;
+    const file = new File([text], filename, { type: 'text/plain' });
+    aiPrepared = { version, range, file, counts };
+    $('#aiStatus').textContent = `Ready: ${filename} · ${fmtSize(file.size)} · ${counts.runs} runs · ${counts.attempts} answers · ${counts.rounds} rhythm rounds`;
+    $('#aiExportBtn').disabled = false;
+  } catch (err) {
+    $('#aiStatus').textContent = `Could not prepare the export: ${err.message || err}`;
+  }
+  return aiPrepared;
+}
+
+const aiIsStale = () => !aiPrepared || aiPrepared.version !== getDataVersion() || aiPrepared.range !== aiRange();
+$('#aiRange').addEventListener('change', prepareAiExport);
+// New practice recorded after the file was built: rebuild (right away if Settings is open, else when it opens).
+onDataChange(() => {
+  if (!settingsVisible()) return;
+  clearTimeout(aiRebuildTimer);
+  aiRebuildTimer = setTimeout(prepareAiExport, 400);
+});
+
+$('#aiExportBtn').addEventListener('click', async () => {
+  let p = aiPrepared;
+  if (aiIsStale()) p = await prepareAiExport(); // rare; if this delay costs the share permission we fall back to a download
+  if (!p) return;
+  const { file } = p;
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Note Trainer practice data' });
+      return; // shared
+    } catch (err) {
+      if (err.name === 'AbortError') return; // the share sheet was cancelled: not an error
+      downloadFile(file, file.name);
+      toast(`Sharing didn't work (${err.name}). The file was downloaded instead: ${file.name}. Find it in Downloads.`, 7000);
+      return;
+    }
+  }
+  downloadFile(file, file.name);
+  toast(`Sharing isn't available here. The file was downloaded: ${file.name}. Find it in Downloads.`, 7000);
 });
 
 // ---------- progress ----------
@@ -551,6 +651,10 @@ function showView(name) {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (name === 'stats') renderStats();
+  if (name === 'settings') {
+    renderStorageStatus();
+    if (aiIsStale()) prepareAiExport();
+  }
   if (name !== 'practice') {
     if (session && !session.paused) session.pause();
     if (freeRun) stopFree();
@@ -622,6 +726,13 @@ if (!midi.webMidiSupported) $('#midiBtn').hidden = true;
 if (!midi.bluetoothSupported) $('#btBtn').title = 'Web Bluetooth needs Chrome on Android and an HTTPS address';
 midi.autoInit();
 updateWakeLock();
+renderStorageStatus(true); // ask the browser to keep our data (persistent storage)
+$('#playerName').value = S.playerName || '';
+$('#playerName').addEventListener('change', () => {
+  S.playerName = $('#playerName').value.trim();
+  $('#playerName').value = S.playerName;
+  saveSettings(S);
+});
 
 // Debug/test hook (harmless): lets automated tests drive the app.
 window.noteTrainer = { get activeEx() { return activeEx; }, get session() { return session; }, routeNote, S, midi };

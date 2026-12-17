@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.8 · 2026-12-14
+Version 2.9 · 2026-12-17
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -462,7 +462,7 @@ When loading, settings are merged with the defaults field by field (including ne
 
 ---
 
-## 9. Data model (localStorage)
+## 9. Data model (localStorage + IndexedDB)
 
 | Key | Content |
 |---|---|
@@ -491,7 +491,11 @@ Runs with 0 prompts are not saved. Records without `type` (from v1) are read as 
 
 **Backup**
 
-Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak, weakRhythms, daily }` as a downloaded JSON file. Import validates `app`, overwrites what is present, then reloads. "Reset history" clears everything except settings, after a confirmation.
+Export writes `{ app: 'note-trainer', version: 3, exported, settings, runs, weak, weakRhythms, daily, games, attempts, rhythmRounds }` as a downloaded JSON file; `attempts` and `rhythmRounds` are the full IndexedDB log (section 11b).
+- Import accepts only `version: 3` (older backups are refused with a message). It overwrites what is present, replaces the whole log, then reloads.
+- "Reset history" clears everything except settings, including the log, after a confirmation.
+
+**Storage failures are never silent.** Every localStorage write and every IndexedDB write that fails shows a red banner under the header, e.g. "⚠️ Your answers could not be saved: storage is full. Export a backup and free some space." The banner names what couldn't be saved.
 
 ---
 
@@ -526,6 +530,92 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 
 ---
 
+## 11b. Practice log and "Export for AI analysis" (2.9.0+)
+
+**Where it's stored.** IndexedDB database `note-trainer-log` (version 1), with two object stores. Both are auto-increment, with indexes `t` (wall-clock ms) and `runId`.
+- `attempts`: one row per input or timeout.
+- `rhythmRounds`: one record per scored round, with its taps.
+
+At start-up the app requests persistent storage (`navigator.storage.persist()`). Settings → Data shows whether it was **granted**, plus usage and quota from `navigator.storage.estimate()`.
+
+**A data version counter** is bumped on every saved run, every log write, restore and reset. The prepared export compares against it.
+
+**Input source.** Every note event carries the input's own timestamp (`event.timeStamp`, on the performance.now() clock) and a source:
+- `ble`: direct Web Bluetooth
+- `web-midi`
+- `onscreen-key`
+- `tap-pad`
+
+**Attempt rows** (sight, ear, review and Hidden Melody) are buffered per prompt and written when the prompt ends, with `promptOutcome`:
+- `correct`, `wrong` or `timeout`
+- `abandoned` when Stop interrupts a prompt; these prompts are not in `runs.rounds`
+- Hidden Melody: `correct` = right first time; `wrong` = right after a wrong key.
+
+Row types (`event`):
+- `answer`: a key evaluated against a target note.
+- `repeat`: a re-press of a note already played correctly in a chord or sequence (not evaluated).
+- `early`: an ear-training key pressed before "Your turn" (stage recorded, never an answer).
+- `timeout`: one row per unanswered note when the time limit runs out.
+
+Every row has `promptId` ("runId-promptSeq"), `noteIndex`, `notesInPrompt` and `multiMode` (`single | sequence | chord`).
+
+**Response time.** `responseMs` = input event time − prompt ready time.
+- **Ready, sight reading and Hidden Melody:** the requestAnimationFrame timestamp of the first frame after the note is drawn.
+- **Ready, ear training:** the scheduled end of the target audio (`audioToPerf`), reset by each replay.
+- **2nd and later notes** of a multi-note prompt are also measured from the prompt start, so consecutive differences give the gap between notes.
+- **Also stored:** `promptReadyMs` and `eventMs` (offsets from the run start), `keyIndex`, the time limit, `strictOctave`, the ear `referenceMidi` and `replayCount`, and `weakWeightBefore`.
+
+**Rhythm rounds** record all times as ms from the round start on one clock:
+- **Round settings:** pattern id and object, retry flag, bpm / beats / measures / level, demo, metronome, which latency applied (`latency` or `latencyPiano`) and its value, whether sounds were on the piano.
+- **Timing windows and events:** `goodWindowMs` / `okWindowMs`, count-in start, play start, scoring time.
+- **Results:** score, pass, good / ok / miss / extra, mean and mean-absolute error.
+- **Expected onsets:** time, matched tap, grade and offset.
+- **Taps:** `rawMs`, `correctedMs = rawMs − latencyMs`, source and an extra flag.
+- **Ignored taps:** taps earlier than half a beat before the play start.
+
+The scorer (`evaluate`) reports which tap matched each onset. Its scoring is unchanged.
+
+**Every new run** additionally records:
+- `logVersion: 1`, `playerName`, `appVersion`
+- `platform`: platform, mobile, user agent, installed app, screen
+- `timeZone`
+- `audio`: output piano or phone, plus the browser's `outputLatency` / `baseLatency` / sample rate
+- `durationMs`, `backgroundMs` (time with `document.visibilityState = hidden`), `activeMs = durationMs − backgroundMs`
+- `gapsOver60s`: `[{fromMs, durationMs, atEnd?}]`, measured between inputs and up to the run's end
+- `settingsInEffect`, which depends on the exercise:
+  - **Sight reading:** clef setting, clefs actually used and their octave ranges, accidentals, notes per prompt, mode, time limit, octave rule, names, mistake options.
+  - **Ear training:** its own settings.
+  - **Review:** `{sight, ear, weakNotesAtStart}`, with null for a kind it did not ask.
+  - **Rhythm:** tempo, level, metre, demo, metronome, click sound, the latency in use, and whether sounds came from the piano.
+  - **Hidden Melody:** clef, time per note, song, level, octave shift.
+
+  Review runs also store this object as `settings`, fixing the older bug where it held the sight-reading settings.
+
+**Player name:** an optional field at the top of the Practice tab, saved in settings and on every run. It is locked while a run is active and then shown as "👤 name" in the status line.
+
+**Export for AI analysis** (Settings → Data):
+- **Range:** last 7 / 14 / **30** (default) / 90 / 365 days, or All.
+- **Prepared in advance:** the file is built when Settings opens, when the range changes, and 400 ms after any data change while Settings is open. A stale or mismatched file is rebuilt on tap.
+- **Before sharing,** the status shows the file name, size and counts.
+- **Sharing:**
+  - If `navigator.canShare({files})` and `navigator.share` exist, it calls `navigator.share({ files: [file], title })`.
+  - `AbortError` (cancel) does nothing.
+  - Any other error, or no share support, downloads the file and shows a toast saying where it went.
+- **File:** `note-trainer-ai-YYYY-MM-DD.txt`, `text/plain`, JSON inside. Its keys:
+  - `format`, `formatVersion`, `generatedAt`, `timeZone`, `appVersion`, `range`, `players`
+  - `readme` (app, how to read, exercises, timing, scoring, weak-item selection, known limitations)
+  - `dictionary` (every column: meaning and allowed values)
+  - `changelog` (from `APP_CHANGELOG`)
+  - `summary`
+  - tables `runs`, `attempts`, `rhythmRounds`, `rhythmTaps`, `legacyMistakes`, each as `{columns, rows}` with one row per line.
+- **Values:** missing ones are `null`. Wall-clock times are local ISO 8601 with the UTC offset; in-run times are ms offsets.
+- **Pre-2.9 runs** have `hasLog = false`. Their stored mistakes go only to `legacyMistakes` (wrong answers only), never into `attempts`.
+- **`summary`:**
+  - runs by group
+  - attempts by event and by prompt outcome
+  - rhythm totals
+  - `crossCheck` per logged group: `sight | ear | review | game | rhythm | review-rhythm`. For each, `promptsFromRuns` / `correctFromRuns` (the app's tallies) against `promptsFromRows` / `correctFromRows`, counted from the rows excluding abandoned prompts, plus `match`.
+
 ## 11a. Versioning, changelog and update notice
 
 - **Single source of truth:** `js/version.js` is a classic script (not a module) that sets `self.APP_VERSION` (semver, e.g. `2.3.0`) and `self.APP_CHANGELOG` (`[{ version, date, items: [string] }]`, newest first). `index.html` loads it before the app module, and the service worker loads it with `importScripts`. `CHANGELOG.md` mirrors it for readers of the repository.
@@ -559,6 +649,8 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 13. In landscape and portrait, during an exercise without a piano, the whole on-screen keyboard height is visible without scrolling the page, and only the status line, music and keyboard are shown.
 14. Hidden Melody: playing every note of a tune correctly completes it with ★★★, reveals its title in the tune list, plays the melody back, and saves a `game` run. A wrong key resets the combo without ending the game.
 15. Every wrong key and every timeout in any notes exercise (sight, ear, review, Hidden Melody) appears in the run's mistakes and in Common confusions; rhythm failures appear in rhythm accuracy and the rhythm retry queue.
+16. Every answer, early key and timeout from 2.9.0 on is in the answer log with a correct `responseMs`. Rhythm rounds store expected and tapped times on one clock. In the AI export, `summary.crossCheck` matches the rows for every group; it also survives backup → reset → restore with identical row counts.
+17. "Export for AI analysis" opens the share sheet with one text/plain file. Cancelling does nothing, and a failure or missing share support downloads the file with a message. A storage failure always shows a banner.
 
 ---
 
@@ -584,6 +676,9 @@ Export writes `{ app: 'note-trainer', version: 2, exported, settings, runs, weak
 | `js/keyboard.js` | on-screen keyboard |
 | `js/store.js` | localStorage persistence, defaults, backup |
 | `js/version.js` | `APP_VERSION` and `APP_CHANGELOG` (classic script, shared with the service worker) |
+| `js/log.js` | IndexedDB answer log and rhythm rounds, data version, storage errors, persistent storage |
+| `js/runlog.js` | per-run context (player, version, platform, audio, active/background time, gaps) and per-prompt attempt buffering |
+| `js/ai-export.js` | readme, dictionary, tables, summary and serialization of the AI export |
 | `js/updates.js` | version comparison, deployed-version check, "just updated" detection, changelog HTML |
 | `CHANGELOG.md` | human-readable changelog (mirror of `js/version.js`) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA |

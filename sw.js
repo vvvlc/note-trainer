@@ -5,7 +5,7 @@ const VERSION = `nt-${self.APP_VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/version.js', 'js/app.js', 'js/music.js', 'js/store.js', 'js/midi.js', 'js/staff.js', 'js/keyboard.js', 'js/stats.js',
-  'js/audio.js', 'js/notes-ex.js', 'js/rhythm.js', 'js/rhythm-ex.js', 'js/session.js', 'js/coach.js', 'js/updates.js', 'js/songs.js', 'js/game-ex.js',
+  'js/audio.js', 'js/notes-ex.js', 'js/rhythm.js', 'js/rhythm-ex.js', 'js/session.js', 'js/coach.js', 'js/updates.js', 'js/songs.js', 'js/game-ex.js', 'js/log.js', 'js/runlog.js', 'js/ai-export.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

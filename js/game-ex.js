@@ -4,8 +4,9 @@ import { makeNote, noteName, midiName, CLEF_BOTTOM } from './music.js';
 import { renderStaff } from './staff.js';
 import { addRun, loadGames, saveGames, saveSettings } from './store.js';
 import { playNote, audio, stopAll } from './audio.js';
-import { bumpWeak } from './notes-ex.js';
+import { bumpWeak, getWeak as weak } from './notes-ex.js';
 import { SONGS, parseSong } from './songs.js';
+import { RunContext, PromptLog } from './runlog.js';
 
 // Notes visible around the current one: fewer on narrow (portrait) screens so each note is bigger.
 const lookBehind = () => (innerWidth < 600 ? 1 : 2);
@@ -59,6 +60,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  */
 export class MelodyGame {
   constructor(env, opts = {}) {
+    this.env = env;
     this.S = env.S;
     this.ui = env.ui;
     this.onEnd = env.onEnd;
@@ -142,17 +144,53 @@ export class MelodyGame {
   // ---------- playing ----------
   startSong(id) {
     const song = SONGS.find((s) => s.id === id);
-    const notes = fitToClef(parseSong(song), this.clef);
+    const parsed = parseSong(song);
+    const notes = fitToClef(parsed, this.clef);
+    const ctx = new RunContext(this.env, 'game'); // every tune is its own run
     this.g = {
       song, notes, i: 0, score: 0, combo: 0, bestCombo: 0, firstTry: 0, mistakes: [], wrongHere: false,
-      promptAt: performance.now(), start: Date.now(), times: [], done: false, playing: false,
-      missed: new Set(), timeouts: 0, locked: false, timeLimit: this.timeLimit,
+      promptAt: performance.now(), start: ctx.startMs, times: [], done: false, playing: false,
+      missed: new Set(), timeouts: 0, locked: false, timeLimit: this.timeLimit, ctx,
+      octaveShift: notes[0].octave - parsed[0].octave,
     };
     this.ui.relayout?.(); // keyboard range follows the tune
     this.ui.actions('');
     this.ui.feedback(`<span class="muted">Play the highlighted note${this.timeLimit ? ` · ${this.timeLimit} s per note` : ''}</span>`);
     this.draw();
+    this.openNote();
     this.startNoteTimer();
+  }
+
+  // --- answer log: every tune note is one prompt ---
+  openNote() {
+    const g = this.g;
+    const { promptId, promptSeq } = g.ctx.nextPromptId();
+    g.plog = new PromptLog(g.ctx, {
+      runId: g.ctx.id, runType: 'game', promptId, promptSeq, kind: 'game', clef: this.clef, notesInPrompt: 1, multiMode: 'single',
+      timeLimitMs: g.timeLimit ? Math.round(g.timeLimit * 1000) : null, strictOctave: true, referenceMidi: null,
+      songId: g.song.id, songNoteIndex: g.i,
+    });
+    g.drawnAt = performance.now();
+    g.readyAt = null;
+    const plog = g.plog;
+    requestAnimationFrame((ts) => { if (g.plog === plog && g.readyAt == null) g.readyAt = Math.max(ts, g.drawnAt); });
+  }
+
+  logRow(event, m, correct, ts, source) {
+    const g = this.g;
+    const n = g.notes[g.i];
+    const ready = g.readyAt ?? g.drawnAt;
+    g.plog.add({
+      event, noteIndex: 0, targetMidi: n.midi, targetName: noteName(n), playedMidi: m ?? null, playedName: m == null ? null : midiName(m),
+      correct, timedOut: event === 'timeout', inputSource: source ?? null,
+      responseMs: event === 'answer' && ts != null ? Math.round(ts - ready) : null, promptReadyMs: g.ctx.off(ready),
+      earStage: null, replayCount: null, weakWeightBefore: weak()[`${this.clef}:${noteName(n)}`]?.w ?? 0,
+    }, ts);
+  }
+
+  settingsInEffect() {
+    const g = this.g;
+    return { clef: this.clef, timePerNoteS: g.timeLimit || null, songId: g.song.id, songLevel: g.song.level, octaveShift: g.octaveShift };
   }
 
   get timeLimit() { return this.S.game?.timeLimit || 0; }
@@ -177,6 +215,8 @@ export class MelodyGame {
   noteTimeout() {
     const g = this.g;
     const target = g.notes[g.i];
+    this.logRow('timeout', null, false, performance.now(), null);
+    g.plog.flush('timeout');
     g.mistakes.push({ kind: 'game', clef: this.clef, target: noteName(target), targetMidi: target.midi, played: null, playedMidi: null, t: Date.now() });
     if (!g.wrongHere) bumpWeak(this.clef, target, +2);
     this.ui.mistakesChanged?.();
@@ -200,6 +240,7 @@ export class MelodyGame {
       if (g.i >= g.notes.length) return this.complete();
       this.ui.feedback('');
       this.draw();
+      this.openNote();
       this.startNoteTimer();
     }, 1000);
   }
@@ -207,13 +248,16 @@ export class MelodyGame {
   // A tune left before the end (Stop or All tunes) still counts in statistics, as an unfinished run.
   saveUnfinished() {
     const g = this.g;
-    if (!g || g.done || (g.i === 0 && !g.mistakes.length)) return;
+    if (!g || g.done) return;
+    g.plog?.flush(g.wrongHere ? 'wrong' : 'abandoned');
+    if (g.i === 0 && !g.mistakes.length) { g.ctx.end(); g.done = true; return; }
     cancelAnimationFrame(this.raf);
     const avgMs = g.times.length ? Math.round(g.times.reduce((a, b) => a + b, 0) / g.times.length) : null;
     this.lastRecord = {
       id: g.start, type: 'game', partial: true, start: g.start, end: Date.now(), rounds: g.i + (g.wrongHere ? 1 : 0), correct: g.firstTry,
       avgMs, bestStreak: g.bestCombo, score: g.score, stars: 0, song: g.song.id, clef: this.clef, timeLimit: g.timeLimit, timeouts: g.timeouts,
       mistakes: g.mistakes, perClef: { [this.clef]: { n: g.i, c: g.firstTry } }, sessionId: this.sessionId,
+      ...g.ctx.end(this.settingsInEffect()),
     };
     if (this.lastRecord.rounds > 0) addRun(this.lastRecord);
     g.done = true;
@@ -250,13 +294,15 @@ export class MelodyGame {
     return Math.min(3, 1 + 0.5 * Math.floor(this.g.combo / 5));
   }
 
-  handleNote(m) {
+  handleNote(m, ts = performance.now(), source = null) {
     const g = this.g;
     if (!g || g.done || g.locked) return;
     const target = g.notes[g.i];
     const kb = this.ui.kb;
     kb.clearMarks();
     if (m === target.midi) {
+      this.logRow('answer', m, true, ts, source);
+      g.plog.flush(g.wrongHere ? 'wrong' : 'correct');
       const ms = performance.now() - g.promptAt;
       const firstTry = !g.wrongHere;
       if (firstTry) {
@@ -275,6 +321,7 @@ export class MelodyGame {
       g.wrongHere = false;
       g.promptAt = performance.now();
       if (g.i >= g.notes.length) return this.complete();
+      this.openNote();
       this.startNoteTimer();
       this.ui.feedback(firstTry
         ? `<span class="ok">+${pts}</span>${mult > 1 ? ` <span class="combo">combo ×${mult}</span>` : ''}${speed === 5 ? ' <span class="muted">⚡</span>' : ''}`
@@ -284,6 +331,7 @@ export class MelodyGame {
     }
     // wrong key: combo breaks, stay on this note
     kb.mark(m, 'bad');
+    this.logRow('answer', m, false, ts, source);
     // Every wrong key is recorded for statistics; the note's weak weight goes up once per note.
     g.mistakes.push({ kind: 'game', clef: this.clef, target: noteName(target), targetMidi: target.midi, played: midiName(m), playedMidi: m, t: Date.now() });
     if (!g.wrongHere) bumpWeak(this.clef, target, +2);
@@ -316,6 +364,7 @@ export class MelodyGame {
       id: g.start, type: 'game', start: g.start, end: Date.now(), rounds: g.notes.length, correct: g.firstTry,
       avgMs, bestStreak: g.bestCombo, score: g.score, stars: st, song: g.song.id, clef: this.clef, timeLimit: g.timeLimit, timeouts: g.timeouts,
       mistakes: g.mistakes, perClef: { [this.clef]: { n: g.notes.length, c: g.firstTry } }, sessionId: this.sessionId,
+      ...g.ctx.end(this.settingsInEffect()),
     };
     addRun(this.lastRecord);
     this.ui.relayout?.(); // hide the keyboard on the result screen

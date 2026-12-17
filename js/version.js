@@ -1,8 +1,20 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.8.0';
+self.APP_VERSION = '2.9.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.9.0', date: '2026-12-17',
+    items: [
+      'New: Settings → Data → "Export for AI analysis" shares a text file (last 30 days by default) with every run, answer and rhythm tap, plus an explanation of every column, to the Claude app',
+      'Every answer is now recorded with its exact response time (from the moment the note appears or the ear-training note ends), input source and outcome; early keys in ear training are logged separately',
+      'Rhythm rounds now record every expected and tapped time, the latency used and the timing offsets',
+      'Runs record the player name, app version, device, audio output, active and background time, and the settings actually in effect (review runs no longer show sight-reading settings for ear notes)',
+      'Optional player name on the Practice screen',
+      'The answer log uses a larger storage area; the app asks to keep it permanently and shows whether that was granted. If anything cannot be saved, a red banner says so',
+      'Backups now include the answer log and rhythm rounds (older backups can no longer be imported)',
+    ],
+  },
   {
     version: '2.8.0', date: '2026-12-14',
     items: [

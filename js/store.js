@@ -1,4 +1,5 @@
-// Persistence in localStorage (per device / browser).
+// Persistence: settings, runs and small state in localStorage; the detailed answer log in IndexedDB (log.js).
+import { reportStorageError, bumpDataVersion, dumpLog, replaceLog, clearLog } from './log.js';
 
 const K_SETTINGS = 'nt.settings.v1';
 const K_RUNS = 'nt.runs.v1';
@@ -36,6 +37,7 @@ export const DEFAULTS = {
   pianoSound: true, // play the app's notes on the connected piano instead of the phone
   pianoVelocity: 80,
   keepAwake: true,
+  playerName: '', // optional; saved on every run
 };
 
 const NESTED = ['treble', 'bass', 'ear', 'rhythm', 'daily', 'game'];
@@ -49,11 +51,14 @@ function read(key, fallback) {
   }
 }
 
+const WHAT = { 'nt.settings.v1': 'Settings', 'nt.runs.v1': 'Your practice history', 'nt.weak.v1': 'Weak notes', 'nt.weakRhythm.v1': 'Weak rhythms', 'nt.daily.v1': 'Daily practice', 'nt.games.v1': 'Hidden Melody results' };
 function write(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch (e) {
-    console.warn('Storage write failed', e);
+    reportStorageError(WHAT[key] || 'Data', e); // never silent: the app shows a banner
+    return false;
   }
 }
 
@@ -71,6 +76,7 @@ export function addRun(run) {
   const runs = read(K_RUNS, []);
   runs.push(run);
   write(K_RUNS, runs);
+  bumpDataVersion();
 }
 
 // Weak notes: { [key]: { w, clef: treble|bass|ear, note, misses } }
@@ -93,27 +99,35 @@ export function saveDailyRecord(rec) {
 export const loadGames = () => read(K_GAMES, {});
 export const saveGames = (g) => write(K_GAMES, g);
 
-export function exportAll() {
+// Backup v3: everything, including the answer log and rhythm rounds from IndexedDB.
+export async function exportAll() {
+  const log = await dumpLog();
   return {
-    app: 'note-trainer', version: 2, exported: new Date().toISOString(),
+    app: 'note-trainer', version: 3, exported: new Date().toISOString(),
     settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(),
+    attempts: log.attempts, rhythmRounds: log.rhythmRounds,
   };
 }
 
-export function importAll(data) {
+export async function importAll(data) {
   if (!data || data.app !== 'note-trainer') throw new Error('Not a Note Trainer backup file');
+  if (data.version !== 3) throw new Error('This backup was made by an older version of the app. Make a new backup.');
   if (data.settings) write(K_SETTINGS, data.settings);
   if (Array.isArray(data.runs)) write(K_RUNS, data.runs);
   if (data.weak) write(K_WEAK, data.weak);
   if (Array.isArray(data.weakRhythms)) write(K_WEAK_RHYTHM, data.weakRhythms);
   if (Array.isArray(data.daily)) write(K_DAILY, data.daily);
   if (data.games) write(K_GAMES, data.games);
+  await replaceLog({ attempts: data.attempts || [], rhythmRounds: data.rhythmRounds || [] });
+  bumpDataVersion();
 }
 
-export function resetHistory() {
+export async function resetHistory() {
+  await clearLog();
   write(K_RUNS, []);
   write(K_WEAK, {});
   write(K_WEAK_RHYTHM, []);
   write(K_DAILY, []);
   write(K_GAMES, {});
+  bumpDataVersion();
 }

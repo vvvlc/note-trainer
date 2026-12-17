@@ -17,7 +17,8 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 | 🥁 Rhythm | Read a rhythm (levels 1–4, 3/4 or 4/4, 40–160 BPM), hear it, count in, play it on any key or the TAP pad; scored to the millisecond with latency calibration |
 | 🔁 Mistakes | Every wrong note, timeout and failed rhythm is saved, comes back later in the run and in the daily review, and weak notes show up more often |
 | 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |
-| 💾 Data | Stored on the device; export/import a JSON backup |
+| 💾 Data | Stored on the device (settings and runs in localStorage, the per-answer log in IndexedDB); export/import a JSON backup |
+| 🤖 AI analysis | Settings → Data → Export for AI analysis: a self-describing text file (readme, column dictionary, changelog, runs, answers, rhythm taps, summary) shared to the Claude app |
 
 The full product and technical specification is in [docs/SPEC.md](docs/SPEC.md). See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 

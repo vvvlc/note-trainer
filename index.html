@@ -29,9 +29,18 @@
     <button type="button" id="updateDismiss" class="small ghost" aria-label="Dismiss">✕</button>
   </div>
 
+  <div id="storageBanner" class="storage-banner" role="alert" hidden>
+    <span id="storageText"></span>
+    <button type="button" id="storageDismiss" class="small ghost" aria-label="Dismiss">✕</button>
+  </div>
+
   <main>
     <!-- PRACTICE -->
     <section id="view-practice" class="view">
+      <div class="player-bar" id="playerBar">
+        <label for="playerName">👤 Player</label>
+        <input id="playerName" type="text" maxlength="40" autocomplete="off" placeholder="Name (optional)">
+      </div>
       <div id="home">
         <button id="dailyBtn" type="button" class="daily-card">
           <span class="dc-left">
@@ -66,6 +75,7 @@
         <span id="sbRound">Ready</span>
         <span><b class="ok" id="sbOk">0</b> ✓ · <b class="bad" id="sbBad">0</b> ✗</span>
         <span id="sbStreakWrap">Streak <b id="sbStreak">0</b></span>
+        <span id="sbPlayer" class="sb-player" hidden></span>
         <button type="button" id="focusStop" class="small focus-stop" aria-label="Stop">✕ Stop</button>
       </div>
       <div class="timer"><div id="timerFill"></div></div>
@@ -224,12 +234,28 @@
 
         <fieldset>
           <legend>💾 Data</legend>
-          <p class="hint">History is stored in this browser only. Export a backup to move it to another device.</p>
+          <p class="hint">History is stored in this browser only. A backup includes everything, including the answer log; use it to move to another device.</p>
+          <p class="storage-status" id="storageStatus">Checking storage…</p>
           <div class="btn-row">
             <button type="button" id="exportBtn">Export backup</button>
             <label class="button">Import backup<input type="file" id="importFile" accept="application/json" hidden></label>
             <button type="button" id="resetBtn" class="danger">Reset history</button>
           </div>
+          <h3 class="cl-title">Export for AI analysis</h3>
+          <p class="hint">A text file with your runs, every answer with its timing, and rhythm taps, plus an explanation of every column. Share it to the Claude app and ask for a review.</p>
+          <div class="range-row">
+            <span>Range</span>
+            <select id="aiRange" aria-label="Export range">
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="365">Last 365 days</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+          <p class="hint" id="aiStatus" aria-live="polite">Preparing…</p>
+          <button type="button" id="aiExportBtn" class="primary" disabled>Export for AI analysis</button>
         </fieldset>
       </form>
     </section>

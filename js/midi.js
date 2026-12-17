@@ -25,13 +25,14 @@ export class MidiHub extends EventTarget {
   get connected() { return this.inputs.length > 0; }
 
   _emitStatus() { this.dispatchEvent(new CustomEvent('status', { detail: { connected: this.connected, names: this.inputs } })); }
-  _emitNote(midi, velocity, ts) { this.dispatchEvent(new CustomEvent('note', { detail: { midi, velocity, ts } })); }
+  _emitNote(midi, velocity, ts, source) { this.dispatchEvent(new CustomEvent('note', { detail: { midi, velocity, ts, source } })); }
 
-  _handleMessage(bytes, ts = performance.now()) {
+  // source: 'ble' (direct Web Bluetooth) | 'web-midi' (USB or OS-connected device)
+  _handleMessage(bytes, ts = performance.now(), source = 'web-midi') {
     const status = bytes[0] & 0xf0;
     if (status === 0x90 && bytes[2] > 0) {
       if (this._isEcho(bytes[1], ts)) return;
-      this._emitNote(bytes[1], bytes[2], ts);
+      this._emitNote(bytes[1], bytes[2], ts, source);
     }
   }
 
@@ -122,7 +123,7 @@ export class MidiHub extends EventTarget {
 
   _bindInputs() {
     for (const inp of this.access.inputs.values()) {
-      inp.onmidimessage = (e) => this._handleMessage(e.data, e.timeStamp || performance.now());
+      inp.onmidimessage = (e) => this._handleMessage(e.data, e.timeStamp || performance.now(), 'web-midi');
     }
   }
 
@@ -145,7 +146,7 @@ export class MidiHub extends EventTarget {
       const v = e.target.value;
       const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
       const ts = e.timeStamp || performance.now();
-      for (const msg of parseBleMidi(bytes)) this._handleMessage(msg, ts);
+      for (const msg of parseBleMidi(bytes)) this._handleMessage(msg, ts, 'ble');
     });
     await ch.startNotifications();
     this.bleChar = ch;

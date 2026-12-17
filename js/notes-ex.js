@@ -3,6 +3,7 @@ import { notePool, step, noteName, noteKey, midiName, midiToNote, makeNote, CLEF
 import { addRun, loadWeak, saveWeak } from './store.js';
 import { renderStaff } from './staff.js';
 import { playNote, audio, stopAll, audioToPerf } from './audio.js';
+import { RunContext, PromptLog } from './runlog.js';
 
 // ---------- weak-note store (shared) ----------
 let weak = loadWeak();
@@ -59,8 +60,9 @@ export class NotesExercise {
     this.prompt = null;
     this.timers = [];
     this.raf = 0;
+    this.ctx = new RunContext(env, this.mode);
     this.run = {
-      start: Date.now(), rounds: 0, correct: 0, notesTotal: 0, notesCorrect: 0, times: [], mistakes: [],
+      start: this.ctx.startMs, rounds: 0, correct: 0, notesTotal: 0, notesCorrect: 0, times: [], mistakes: [],
       retry: [], streak: 0, bestStreak: 0, perClef: {},
     };
     this.groups = this.buildGroups();
@@ -198,10 +200,14 @@ export class NotesExercise {
     if (this.stopping || (this.roundsLimit > 0 && this.run.rounds >= this.roundsLimit) || this.empty) return this.finish();
     this.prompt = this.buildPrompt();
     const p = this.prompt;
+    this.openPromptLog(p);
     this.ui.kb.clearMarks();
     this.updateScore();
     if (p.kind === 'ear') return this.presentEar();
     this.draw();
+    // Ready = the first frame showing the note (rAF timestamp of the frame that paints it).
+    p.drawnAt = performance.now();
+    requestAnimationFrame((ts) => { if (p.readyAt == null) p.readyAt = Math.max(ts, p.drawnAt); });
     this.ui.feedback(`<span class="muted">${CLEF_LABEL[p.clef]} clef · ${
       p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'play together' : 'play in order') : 'play the note'}</span>`);
     this.ui.actions('');
@@ -215,6 +221,7 @@ export class NotesExercise {
     const S = this.S;
     const c = audio();
     p.listening = true;
+    if (replay) p.replayCount = (p.replayCount || 0) + 1;
     cancelAnimationFrame(this.raf);
     this.ui.timer(null);
     const what = p.notes.length > 1 ? (p.cfg.multiMode === 'chord' ? 'the notes together' : 'the notes in order') : 'the same note';
@@ -236,6 +243,8 @@ export class NotesExercise {
       this.ui.staff(`<div class="ear-stage ${view[2]}" aria-live="polite"><span class="ear-icon">${view[0]}</span><span class="ear-label">${view[1]}</span></div>`);
       this.ui.feedback(phase === 'turn' ? '' : '<span class="muted">Wait for “Your turn”</span>');
       if (phase === 'turn') {
+        // responseMs counts from the moment the target audio has finished (scheduled time, not timer jitter)
+        p.readyAt = p.turnAt;
         p.listening = false;
         p.start = performance.now();
         setReplay(true);
@@ -260,6 +269,7 @@ export class NotesExercise {
       p.notes.forEach((n, i) => playNote(n.midi, t + i * 0.7, 1.0));
       t += (p.notes.length - 1) * 0.7 + 1.0;
     }
+    p.turnAt = c ? audioToPerf(t) : performance.now();
     at(t, 'turn');
   }
 
@@ -297,10 +307,38 @@ export class NotesExercise {
     return this.prompt.cfg.strict ? target.midi === m : target.midi % 12 === m % 12;
   }
 
-  handleNote(m) {
+  // --- answer log helpers ---
+  openPromptLog(p) {
+    const { promptId, promptSeq } = this.ctx.nextPromptId();
+    p.id = promptId;
+    p.replayCount = p.kind === 'ear' ? 0 : null;
+    p.log = new PromptLog(this.ctx, {
+      runId: this.ctx.id, runType: this.mode, promptId, promptSeq, kind: p.kind, clef: p.clef,
+      notesInPrompt: p.notes.length, multiMode: p.notes.length > 1 ? p.cfg.multiMode : 'single',
+      timeLimitMs: p.cfg.timeLimit ? Math.round(p.cfg.timeLimit * 1000) : null, strictOctave: !!p.cfg.strict,
+      referenceMidi: p.kind === 'ear' ? (this.S.ear.reference ? 60 : null) : null,
+    });
+  }
+
+  logRow(event, idx, m, correct, ts, source) {
+    const p = this.prompt;
+    const n = idx == null ? null : p.notes[idx];
+    const ready = p.readyAt ?? p.drawnAt ?? null;
+    p.log.add({
+      event, noteIndex: idx, targetMidi: n ? n.midi : null, targetName: n ? noteName(n) : null,
+      playedMidi: m ?? null, playedName: m == null ? null : midiName(m), correct,
+      timedOut: event === 'timeout', inputSource: source ?? null,
+      responseMs: event === 'answer' || event === 'repeat' ? (ready == null || ts == null ? null : Math.round(ts - ready)) : null,
+      promptReadyMs: this.ctx.off(ready), earStage: event === 'early' ? (p.stage ?? null) : null,
+      replayCount: p.replayCount, weakWeightBefore: n ? (weak[noteKey(p.clef, n)]?.w ?? 0) : null,
+    }, ts);
+  }
+
+  handleNote(m, ts = performance.now(), source = null) {
     const p = this.prompt;
     if (!p || p.done) return;
     if (p.kind === 'ear' && p.listening) {
+      this.logRow('early', null, m, null, ts, source);
       // Too early: the app is still playing. Ignore it (not a mistake) and say so.
       this.ui.feedback('<span class="warn">⏳ Not yet — wait for “Your turn”</span>');
       return;
@@ -308,6 +346,7 @@ export class NotesExercise {
     const kb = this.ui.kb;
     if (p.cfg.multiMode === 'sequence' && p.notes.length > 1) {
       if (this.matches(p.notes[p.idx], m)) {
+        this.logRow('answer', p.idx, m, true, ts, source);
         p.hit[p.idx] = true;
         p.idx++;
         kb.mark(m, 'good');
@@ -315,21 +354,25 @@ export class NotesExercise {
         if (p.kind === 'sight') this.draw();
         return;
       }
+      this.logRow('answer', p.idx, m, false, ts, source);
       return this.wrong(m, p.idx);
     }
     const i = p.notes.findIndex((n, j) => !p.hit[j] && this.matches(n, m));
     if (i >= 0) {
+      this.logRow('answer', i, m, true, ts, source);
       p.hit[i] = true;
       kb.mark(m, 'good');
       if (p.hit.every(Boolean)) return this.finishPrompt(true);
       if (p.kind === 'sight') this.draw();
       return;
     }
-    if (p.notes.some((n) => this.matches(n, m))) return; // re-pressed an already-hit note
+    const again = p.notes.findIndex((n, j) => p.hit[j] && this.matches(n, m));
+    if (again >= 0) { this.logRow('repeat', again, m, null, ts, source); return; } // re-pressed an already-hit note
     let best = -1;
     p.notes.forEach((n, j) => {
       if (!p.hit[j] && (best < 0 || Math.abs(n.midi - m) < Math.abs(p.notes[best].midi - m))) best = j;
     });
+    this.logRow('answer', best, m, false, ts, source);
     this.wrong(m, best);
   }
 
@@ -379,10 +422,12 @@ export class NotesExercise {
     } else {
       run.streak = 0;
       if (reason === 'timeout') {
-        p.notes.forEach((n, i) => { if (!p.hit[i]) { p.failed.push(i); this.recordMistake(p, n, null); } });
+        const now = performance.now();
+        p.notes.forEach((n, i) => { if (!p.hit[i]) { this.logRow('timeout', i, null, false, now, null); p.failed.push(i); this.recordMistake(p, n, null); } });
       }
       for (const n of p.notes) this.ui.kb.mark(n.midi, 'hint');
     }
+    p.log.flush(success ? 'correct' : reason);
     this.draw(!success || p.kind === 'ear');
     this.updateScore();
     this.ui.flash(success);
@@ -414,6 +459,28 @@ export class NotesExercise {
     this.ui.score({ label, ok: r.correct, bad: r.rounds - r.correct, streak: r.streak });
   }
 
+  // The settings that actually shaped this run's prompts.
+  settingsInEffect() {
+    const S = this.S;
+    const common = { focusMistakes: S.focusMistakes, retryMistakes: S.retryMistakes };
+    const sight = () => {
+      const clefs = this.groups.filter((g) => g.kind === 'sight').map((g) => g.clef);
+      const ranges = Object.fromEntries(clefs.map((c) => [c, { loOctave: S[c].lo, hiOctave: S[c].hi }]));
+      return { clefSetting: S.clef, clefsUsed: clefs, ranges, accidentals: S.accidentals, notesCount: S.notesCount, multiMode: S.multiMode,
+        timeLimitS: S.timeLimit || null, strictOctave: S.strictOctave, showNames: S.showNames, ...common };
+    };
+    const ear = () => ({ loOctave: S.ear.lo, hiOctave: S.ear.hi, accidentals: S.ear.accidentals, notesCount: S.ear.notesCount,
+      multiMode: S.ear.multiMode, timeLimitS: S.ear.timeLimit || null, strictOctave: S.ear.strictOctave, referenceC4: S.ear.reference, ...common });
+    if (this.mode === 'sight') return sight();
+    if (this.mode === 'ear') return ear();
+    const kinds = new Set(this.groups.map((g) => g.kind));
+    return {
+      sight: kinds.has('sight') ? sight() : null,
+      ear: kinds.has('ear') ? ear() : null,
+      weakNotesAtStart: this.groups.reduce((a, g) => a + (g.weakNotes || []).length, 0),
+    };
+  }
+
   // Finish after the prompt in progress (used by the timeboxed daily session).
   stopAfterCurrent() {
     this.stopping = true;
@@ -436,15 +503,19 @@ export class NotesExercise {
     stopAll();
     this.ui.timer(null);
     this.ui.actions('');
+    if (this.prompt && !this.prompt.done) this.prompt.log?.flush('abandoned');
     const r = this.run;
     const avgMs = r.times.length ? Math.round(r.times.reduce((a, b) => a + b, 0) / r.times.length) : null;
+    const inEffect = this.settingsInEffect();
     this.record = {
       id: r.start, type: this.mode, start: r.start, end: Date.now(), rounds: r.rounds, correct: r.correct,
       notesTotal: r.notesTotal, notesCorrect: r.notesCorrect, avgMs, bestStreak: r.bestStreak,
       mistakes: r.mistakes, perClef: r.perClef, sessionId: this.sessionId,
       settings: this.mode === 'ear'
         ? { ...this.S.ear }
-        : { clef: this.S.clef, notesCount: this.S.notesCount, multiMode: this.S.multiMode, timeLimit: this.S.timeLimit, accidentals: this.S.accidentals },
+        : this.mode === 'review' ? inEffect
+          : { clef: this.S.clef, notesCount: this.S.notesCount, multiMode: this.S.multiMode, timeLimit: this.S.timeLimit, accidentals: this.S.accidentals },
+      ...this.ctx.end(inEffect),
     };
     if (r.rounds > 0) addRun(this.record);
     this.onEnd?.(this.record);

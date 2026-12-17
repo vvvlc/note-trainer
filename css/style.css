@@ -388,3 +388,17 @@ body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
 @keyframes turnPop { from { transform: scale(.7); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ear-turn .ear-icon { animation: none; } }
 .feedback .warn { color: #b06d00; font-weight: 600; }
+
+/* player name, storage, AI export */
+.player-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 15px; }
+.player-bar label { white-space: nowrap; color: var(--muted); font-weight: 600; }
+.player-bar input { flex: 1; min-width: 0; font: inherit; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+body.running .player-bar { display: none; }
+.sb-player { font-weight: 600; color: var(--text); max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.storage-banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; background: #fde2e1; color: #6b1210; border-bottom: 1px solid #f2b3b0; font-size: 14px; }
+.storage-banner #storageText { flex: 1; min-width: 0; }
+.storage-banner .ghost { color: inherit; border-color: transparent; }
+.storage-status { font-size: 13px; margin: 4px 0 10px; }
+.storage-status .ok { color: var(--ok); font-weight: 600; }
+.storage-status .warn { color: #b06d00; font-weight: 600; }
+#aiExportBtn { margin-top: 4px; }

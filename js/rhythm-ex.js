@@ -2,6 +2,8 @@
 import { generatePattern, renderRhythm, onsets, patternLength, patternId, evaluate } from './rhythm.js';
 import { addRun, loadWeakRhythms, saveWeakRhythms } from './store.js';
 import { audio, click, tick, perfToAudio, stopAll } from './audio.js';
+import { RunContext } from './runlog.js';
+import { logRhythmRound } from './log.js';
 
 // Review queue: each failed pattern paired with a fresh one, in random order, never two failed ones in a row.
 function buildReviewQueue(maxWeak) {
@@ -48,7 +50,9 @@ export class RhythmExercise {
     this.ended = false;
     this.stopping = false;
     this.cur = null;
-    this.run = { start: Date.now(), rounds: 0, correct: 0, scores: [], errs: [], absErrs: [], mistakes: [] };
+    this.ctx = new RunContext(env, this.review ? 'review' : 'rhythm');
+    this.roundSeq = 0;
+    this.run = { start: this.ctx.startMs, rounds: 0, correct: 0, scores: [], errs: [], absErrs: [], mistakes: [] };
   }
 
   get type() { return 'rhythm'; }
@@ -80,7 +84,8 @@ export class RhythmExercise {
     const beatMs = 60000 / R.bpm;
     const sixteenth = beatMs / 4;
     const patMs = patternLength(pattern) * sixteenth;
-    const c = this.cur = { pattern, isWeak: !!item?.weak, beatMs, sixteenth, patMs, taps: [], phase: 'read', done: false };
+    const c = this.cur = { pattern, isWeak: !!item?.weak, beatMs, sixteenth, patMs, taps: [], tapMeta: [], ignored: [], phase: 'read', done: false,
+      perf0: performance.now(), wall0: Date.now(), demo: !!R.demo, metronome: !!R.metronome };
     this.updateScore();
     this.ui.kb.clearMarks();
     this.ui.timer(null);
@@ -151,12 +156,15 @@ export class RhythmExercise {
     this.ui.staff(renderRhythm(c.pattern, opts));
   }
 
-  handleNote(m, ts = performance.now()) {
+  handleNote(m, ts = performance.now(), source = null) {
     const c = this.cur;
     if (!c || c.done) return;
-    const t = ts - (this.ui.latency ? this.ui.latency() : this.S.rhythm.latency || 0);
-    if (t < c.playStart - c.beatMs * 0.5) return; // ignore taps during reading / demo / early count-in
+    const lat = this.ui.latency ? this.ui.latency() : this.S.rhythm.latency || 0;
+    const t = ts - lat;
+    this.ctx.activity(ts);
+    if (t < c.playStart - c.beatMs * 0.5) { c.ignored.push({ raw: ts, corrected: t, source }); return; } // reading / demo / early count-in
     c.taps.push(t);
+    c.tapMeta.push({ raw: ts, source });
     this.ui.kb.mark(m, 'good');
     setTimeout(() => this.ui.kb.clearMarks(), 120);
   }
@@ -167,6 +175,7 @@ export class RhythmExercise {
     c.done = true;
     cancelAnimationFrame(this.raf);
     const r = evaluate(c.expected, c.taps, c.beatMs);
+    this.logRound(c, r);
     const run = this.run;
     run.rounds++;
     run.scores.push(r.score);
@@ -190,10 +199,41 @@ export class RhythmExercise {
     this.timers.push(setTimeout(() => this.next(), r.pass ? 1600 : 2600));
   }
 
+  // One record per scored round. All times are ms from the round start on the performance.now() clock.
+  logRound(c, r) {
+    const off = (p) => (p == null ? null : Math.round((p - c.perf0) * 10) / 10);
+    const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : { key: 'latency', ms: this.S.rhythm.latency || 0, soundsOnPiano: null };
+    this.roundSeq++;
+    logRhythmRound({
+      runId: this.ctx.id, runType: this.review ? 'review' : 'rhythm', roundSeq: this.roundSeq, t: c.wall0,
+      roundStartRunMs: this.ctx.off(c.perf0), patternId: patternId(c.pattern), pattern: c.pattern, isRetryPattern: c.isWeak,
+      bpm: Math.round(60000 / c.beatMs), beats: c.pattern.beats, measures: c.pattern.measures, level: this.review ? null : this.S.rhythm.level,
+      demo: c.demo, metronome: c.metronome, latencyKey: lat.key, latencyMs: lat.ms, soundsOnPiano: lat.soundsOnPiano,
+      beatMs: c.beatMs, goodWindowMs: r.goodWindow, okWindowMs: r.okWindow,
+      countInStartMs: off(c.countStart), playStartMs: off(c.playStart), endMs: off(c.endAt),
+      score: r.score, pass: r.pass, good: r.good, ok: r.ok, miss: r.miss, extra: r.extra,
+      meanErrMs: r.meanErr == null ? null : Math.round(r.meanErr * 10) / 10,
+      meanAbsErrMs: r.meanAbsErr == null ? null : Math.round(r.meanAbsErr * 10) / 10,
+      expected: c.expected.map((e, i) => ({ onsetIndex: i, expectedMs: off(e), tapIndex: r.res[i].tap, grade: r.res[i].grade,
+        offsetMs: r.res[i].err == null ? null : Math.round(r.res[i].err * 10) / 10 })),
+      taps: c.taps.map((t, j) => ({ tapIndex: j, rawMs: off(c.tapMeta[j].raw), correctedMs: off(t), source: c.tapMeta[j].source,
+        extra: r.extraIdx.includes(j) })),
+      ignoredTaps: c.ignored.map((x) => ({ rawMs: off(x.raw), correctedMs: off(x.corrected), source: x.source })),
+    });
+  }
+
   updateScore() {
     const r = this.run;
     const label = this.roundsLimit > 0 ? `${Math.min(r.rounds + 1, this.roundsLimit)} / ${this.roundsLimit}` : `#${r.rounds + 1}`;
     this.ui.score({ label, ok: r.correct, bad: r.rounds - r.correct, streak: null });
+  }
+
+  settingsInEffect() {
+    const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : null;
+    const R = this.S.rhythm;
+    return { bpm: R.bpm, level: this.review ? null : R.level, beats: R.beats, measures: R.measures, demo: R.demo, metronome: R.metronome,
+      clickSound: R.clickSound, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
+      soundsOnPiano: lat?.soundsOnPiano ?? null };
   }
 
   stopAfterCurrent() {
@@ -219,6 +259,7 @@ export class RhythmExercise {
       id: r.start, type: this.review ? 'review' : 'rhythm', rhythm: true, start: r.start, end: Date.now(),
       rounds: r.rounds, correct: r.correct, avgScore: avg(r.scores), meanErr: avg(r.errs), meanAbsErr: avg(r.absErrs),
       avgMs: null, mistakes: r.mistakes, sessionId: this.sessionId, settings: { ...this.S.rhythm },
+      ...this.ctx.end(this.settingsInEffect()),
     };
     if (r.rounds > 0) addRun(this.record);
     this.onEnd?.(this.record);

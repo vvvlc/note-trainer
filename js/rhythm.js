@@ -197,18 +197,19 @@ export function evaluate(expected, played, beatMs) {
     if (best >= 0 && Math.abs(played[best] - t) <= ok) {
       used.add(best);
       const err = played[best] - t;
-      return { err, grade: Math.abs(err) <= good ? 'good' : 'ok' };
+      return { err, grade: Math.abs(err) <= good ? 'good' : 'ok', tap: best };
     }
-    return { err: null, grade: 'miss' };
+    return { err: null, grade: 'miss', tap: null };
   });
   const extras = played.filter((_, j) => !used.has(j));
+  const extraIdx = played.map((_, j) => j).filter((j) => !used.has(j));
   const errs = res.filter((r) => r.err != null).map((r) => r.err);
   const nGood = res.filter((r) => r.grade === 'good').length;
   const nOk = res.filter((r) => r.grade === 'ok').length;
   const nMiss = res.length - nGood - nOk;
   const score = Math.max(0, Math.round((100 * (nGood + 0.6 * nOk - 0.5 * extras.length)) / res.length));
   return {
-    res, extras, good: nGood, ok: nOk, miss: nMiss, extra: extras.length, score,
+    res, extras, extraIdx, goodWindow: good, okWindow: ok, good: nGood, ok: nOk, miss: nMiss, extra: extras.length, score,
     pass: nMiss === 0 && extras.length === 0,
     meanErr: errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : null,
     meanAbsErr: errs.length ? errs.reduce((a, b) => a + Math.abs(b), 0) / errs.length : null,

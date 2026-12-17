@@ -39,7 +39,7 @@ export class VirtualKeyboard {
       const m = Number(k.dataset.midi);
       k.classList.add('down');
       setTimeout(() => k.classList.remove('down'), 160);
-      this.onNote(m, e.timeStamp);
+      this.onNote(m, e.timeStamp, 'onscreen-key');
     });
     this.el.replaceChildren(inner);
     this.whites = whiteIndex;
