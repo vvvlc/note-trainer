@@ -93,6 +93,30 @@
       <button id="tapPad" type="button" class="tap-pad" hidden>TAP</button>
     </section>
 
+    <!-- RECORD -->
+    <section id="view-record" class="view" hidden>
+      <div class="card rec-card">
+        <h2>🎙 Music recorder</h2>
+        <p class="rec-conn" id="recConn"></p>
+        <label class="rec-field">What are you playing?
+          <input id="recTitle" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Für Elise, bars 1–16"></label>
+        <label class="rec-field">What should the feedback focus on? <span class="muted">(optional)</span>
+          <input id="recFocus" type="text" maxlength="200" autocomplete="off" placeholder="e.g. steady tempo, left hand too loud"></label>
+        <div class="rec-controls">
+          <button id="recBtn" type="button" class="rec-btn">● Record</button>
+          <span id="recTime" class="rec-time"></span>
+          <span id="recCount" class="muted"></span>
+        </div>
+        <canvas id="recRoll" class="rec-roll" hidden aria-label="Notes being recorded"></canvas>
+        <p class="hint">Records every key, its velocity and the pedals straight from the piano (no audio). Recordings stay on this phone and are separate from backups and practice history.</p>
+      </div>
+      <div class="card">
+        <h2>Recordings</h2>
+        <div id="recList"></div>
+        <p class="hint">🤖 <b>Send to AI</b> shares a text file with the notes, timing, velocities, pedalling and a request for feedback with suggestions how to improve, for example to the Claude app. ⬇ <b>MIDI file</b> saves a standard .mid file.</p>
+      </div>
+    </section>
+
     <!-- SETTINGS -->
     <section id="view-settings" class="view" hidden>
       <form id="settingsForm" class="settings" onsubmit="return false">
@@ -311,6 +335,7 @@
 
   <nav class="tabs">
     <button type="button" data-view="practice" class="active">🎹<span>Practice</span></button>
+    <button type="button" data-view="record" id="recordTab">🎙<span>Record</span></button>
     <button type="button" data-view="settings">⚙️<span>Settings</span></button>
     <button type="button" data-view="stats">📈<span>Progress</span></button>
   </nav>

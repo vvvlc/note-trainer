@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.9.0';
+self.APP_VERSION = '2.10.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.10.0', date: '2026-12-17',
+    items: [
+      'New 🎙 Record tab: records everything you play on the piano (notes, velocities, pedals) with the piano\u2019s own precise timing',
+      '🤖 Send to AI shares a recording as a text file that asks for an analysis of your playing with suggestions how to improve (for example to the Claude app)',
+      'Play recordings back on the piano or the phone, or save them as a standard MIDI file',
+      'Recordings are kept separately from backups and practice history; a recording cut short by closing the app is recovered',
+    ],
+  },
   {
     version: '2.9.0', date: '2026-12-17',
     items: [

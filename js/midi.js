@@ -28,7 +28,13 @@ export class MidiHub extends EventTarget {
   _emitNote(midi, velocity, ts, source) { this.dispatchEvent(new CustomEvent('note', { detail: { midi, velocity, ts, source } })); }
 
   // source: 'ble' (direct Web Bluetooth) | 'web-midi' (USB or OS-connected device)
-  _handleMessage(bytes, ts = performance.now(), source = 'web-midi') {
+  // pianoTs: event time from the piano's own clock (BLE only), mapped to performance.now(); used by the recorder.
+  // Exercises keep using the arrival time ts, as before.
+  // deviceMs: the piano's clock unwrapped to a continuous ms count (BLE only), for exact intervals.
+  _handleMessage(bytes, ts = performance.now(), source = 'web-midi', pianoTs = null, deviceMs = null) {
+    if (bytes[0] < 0xf0) {
+      this.dispatchEvent(new CustomEvent('message', { detail: { data: [...bytes], ts: pianoTs ?? ts, arrival: ts, deviceMs, source, clock: pianoTs == null ? 'arrival' : 'piano' } }));
+    }
     const status = bytes[0] & 0xf0;
     if (status === 0x90 && bytes[2] > 0) {
       if (this._isEcho(bytes[1], ts)) return;
@@ -142,18 +148,32 @@ export class MidiHub extends EventTarget {
     const server = await this.bleDevice.gatt.connect();
     const service = await server.getPrimaryService(BLE_MIDI_SERVICE);
     const ch = await service.getCharacteristic(BLE_MIDI_CHAR);
+    this.bleClock = new BleClock();
     ch.addEventListener('characteristicvaluechanged', (e) => {
       const v = e.target.value;
-      const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-      const ts = e.timeStamp || performance.now();
-      for (const msg of parseBleMidi(bytes)) this._handleMessage(msg, ts, 'ble');
+      this.handleBlePacket(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), e.timeStamp || performance.now());
     });
     await ch.startNotifications();
     this.bleChar = ch;
     this._emitStatus();
   }
 
+  /** One BLE-MIDI notification (also used by tests). */
+  handleBlePacket(bytes, arrival = performance.now()) {
+    this.bleClock ||= new BleClock();
+    for (const msg of parseBleMidi(bytes)) {
+      const mapped = this.bleClock.map(msg.bleTs, arrival);
+      this._handleMessage(msg, arrival, 'ble', mapped, msg.bleTs == null ? null : this.bleClock.lastDev);
+    }
+  }
+
+  /** Send raw MIDI bytes to the piano at performance time `at` (recording playback). */
+  sendRaw(bytes, at = 0) {
+    this._send(bytes, at);
+  }
+
   async _onBleDisconnect() {
+    this.bleClock?.reset();
     this._emitStatus();
     // Try to reconnect a few times (piano switched off / out of range briefly).
     for (let i = 0; i < 5 && this.bleDevice; i++) {
@@ -173,15 +193,25 @@ export class MidiHub extends EventTarget {
 
 // Parse a BLE-MIDI packet into plain MIDI messages.
 // Packet: header(ts high) then [timestamp-low] status data... with running status.
+// Each returned message also carries msg.bleTs: the sender's 13-bit millisecond timestamp (0–8191),
+// built from the header's high 6 bits and the timestamp byte's low 7 bits (the high part increments when
+// the low part wraps within a packet).
 export function parseBleMidi(data) {
   const out = [];
   let i = 1;
   let status = 0;
   let sysex = false;
+  let tsHigh = data[0] & 0x3f;
+  let lastLow = -1;
+  let ts13 = null;
   while (i < data.length) {
     let b = data[i];
     if (b & 0x80) {
       // Timestamp byte; the next byte is a status byte or running-status data.
+      const low = b & 0x7f;
+      if (lastLow >= 0 && low < lastLow) tsHigh = (tsHigh + 1) & 0x3f;
+      lastLow = low;
+      ts13 = (tsHigh << 7) | low;
       i++;
       if (i >= data.length) break;
       b = data[i];
@@ -201,10 +231,37 @@ export function parseBleMidi(data) {
     const t = status & 0xf0;
     const len = t === 0xc0 || t === 0xd0 ? 1 : 2;
     if (i + len > data.length) break;
-    out.push([status, ...data.slice(i, i + len)]);
+    const msg = [status, ...data.slice(i, i + len)];
+    msg.bleTs = ts13;
+    out.push(msg);
     i += len;
   }
   return out;
+}
+
+/**
+ * Maps the piano's 13-bit BLE-MIDI clock (wraps every 8192 ms) onto performance.now().
+ * Bluetooth delivers packets in bursts, so arrival times jitter by 10–30 ms; the piano's own clock
+ * does not. offset = smallest (arrival − pianoTime) seen so far, i.e. the fastest delivery.
+ */
+export class BleClock {
+  constructor() { this.offset = null; this.lastDev = null; }
+  reset() { this.offset = null; this.lastDev = null; }
+  map(ts13, arrival) {
+    if (ts13 == null) return arrival;
+    let dev;
+    if (this.offset == null) {
+      dev = ts13;
+    } else {
+      // choose the wrap count that puts the event closest to its arrival
+      const est = arrival - this.offset;
+      const k = Math.round((est - ts13) / 8192);
+      dev = ts13 + 8192 * k;
+    }
+    if (this.offset == null || arrival - dev < this.offset) this.offset = arrival - dev;
+    this.lastDev = dev;
+    return dev + this.offset;
+  }
 }
 
 // Build a BLE-MIDI packet: header (timestamp high bits), then per message a timestamp-low byte + the message.

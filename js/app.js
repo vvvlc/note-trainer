@@ -6,6 +6,7 @@ import { VirtualKeyboard } from './keyboard.js';
 import { playNote, unlockAudio, setSoundSink, audioInfo } from './audio.js';
 import { setStorageErrorHandler, storageStatus, onDataChange, getDataVersion } from './log.js';
 import { buildAiExport } from './ai-export.js';
+import { initRecorder } from './recorder-ui.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { MelodyGame } from './game-ex.js';
@@ -23,6 +24,7 @@ let session = null; // DailySession while running
 let freeRun = false; // a single exercise started with Start / Retry mistakes
 let freeStop = false; // user pressed Stop (do not chain to the next review step)
 let wakeLock = null;
+let recorder = null; // music recorder (Record tab)
 
 // ---------- UI facade used by exercises ----------
 const kb = new VirtualKeyboard($('#keyboard'), (m, ts, source) => {
@@ -325,7 +327,7 @@ $('#tapPad').addEventListener('pointerdown', (e) => {
 
 // ---------- keep the screen on ----------
 async function updateWakeLock() {
-  const want = (S.keepAwake || session || freeRun) && document.visibilityState === 'visible';
+  const want = (S.keepAwake || session || freeRun || recorder?.isRecording) && document.visibilityState === 'visible';
   try {
     if (want && !wakeLock && navigator.wakeLock) {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -541,21 +543,29 @@ $('#aiExportBtn').addEventListener('click', async () => {
   let p = aiPrepared;
   if (aiIsStale()) p = await prepareAiExport(); // rare; if this delay costs the share permission we fall back to a download
   if (!p) return;
-  const { file } = p;
+  await shareOrDownload(p.file, 'Note Trainer practice data');
+});
+
+/**
+ * Open the system share sheet with one file (must be called straight from a tap, before any slow await).
+ * Cancelling is not an error; if sharing is unavailable or fails, the file is downloaded and we say so.
+ */
+async function shareOrDownload(file, title) {
   if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Note Trainer practice data' });
-      return; // shared
+      await navigator.share({ files: [file], title });
+      return 'shared';
     } catch (err) {
-      if (err.name === 'AbortError') return; // the share sheet was cancelled: not an error
+      if (err.name === 'AbortError') return 'cancelled';
       downloadFile(file, file.name);
       toast(`Sharing didn't work (${err.name}). The file was downloaded instead: ${file.name}. Find it in Downloads.`, 7000);
-      return;
+      return 'downloaded';
     }
   }
   downloadFile(file, file.name);
   toast(`Sharing isn't available here. The file was downloaded: ${file.name}. Find it in Downloads.`, 7000);
-});
+  return 'downloaded';
+}
 
 // ---------- progress ----------
 function renderStats() {
@@ -651,6 +661,7 @@ function showView(name) {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (name === 'stats') renderStats();
+  if (name === 'record') recorder.show();
   if (name === 'settings') {
     renderStorageStatus();
     if (aiIsStale()) prepareAiExport();
@@ -727,6 +738,15 @@ if (!midi.bluetoothSupported) $('#btBtn').title = 'Web Bluetooth needs Chrome on
 midi.autoInit();
 updateWakeLock();
 renderStorageStatus(true); // ask the browser to keep our data (persistent storage)
+recorder = initRecorder({
+  midi, S, toast, shareOrDownload, downloadFile, appVersion: RUNNING_VERSION,
+  isBusy: () => (activeEx || session ? 'Stop the current exercise first, then record.' : null),
+  soundsOnPiano: () => soundsOnPiano(),
+  onRecordingChange: () => {
+    updateWakeLock();
+    $('#recordTab').classList.toggle('recording-now', recorder.isRecording);
+  },
+});
 $('#playerName').value = S.playerName || '';
 $('#playerName').addEventListener('change', () => {
   S.playerName = $('#playerName').value.trim();

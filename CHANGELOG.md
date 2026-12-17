@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.10.0 — 2026-12-17
+- New 🎙 Record tab: records everything you play on the piano (notes, velocities, pedals) with the piano's own precise timing
+- 🤖 Send to AI shares a recording as a text file that asks for an analysis of your playing with suggestions how to improve (for example to the Claude app)
+- Play recordings back on the piano or the phone, or save them as a standard MIDI file
+- Recordings are kept separately from backups and practice history; a recording cut short by closing the app is recovered
+
 ## 2.9.0 — 2026-12-17
 - New: Settings → Data → "Export for AI analysis" shares a text file (last 30 days by default) with every run, answer and rhythm tap, plus an explanation of every column, to the Claude app
 - Every answer is now recorded with its exact response time (from the moment the note appears or the ear-training note ends), input source and outcome; early keys in ear training are logged separately

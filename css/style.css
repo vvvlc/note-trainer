@@ -402,3 +402,22 @@ body.running .player-bar { display: none; }
 .storage-status .ok { color: var(--ok); font-weight: 600; }
 .storage-status .warn { color: #b06d00; font-weight: 600; }
 #aiExportBtn { margin-top: 4px; }
+
+/* music recorder */
+.rec-card h2 { margin-bottom: 4px; }
+.rec-conn { margin: 4px 0 10px; font-size: 14px; }
+.rec-dot { color: #c8322f; font-weight: 700; }
+.rec-field { display: block; font-size: 14px; color: var(--muted); margin: 8px 0; }
+.rec-field input { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--text); padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); }
+.rec-controls { display: flex; align-items: center; gap: 12px; margin: 12px 0 8px; flex-wrap: wrap; }
+.rec-btn { font-size: 18px; font-weight: 700; padding: 12px 22px; border-radius: 30px; background: #c8322f; color: #fff; border-color: #c8322f; }
+.rec-btn.recording { background: var(--surface); color: #c8322f; animation: recPulse 1.4s ease-in-out infinite; }
+.rec-btn:disabled { background: var(--border); border-color: var(--border); color: var(--muted); }
+@keyframes recPulse { 50% { box-shadow: 0 0 0 6px rgba(200,50,47,.2); } }
+@media (prefers-reduced-motion: reduce) { .rec-btn.recording { animation: none; } }
+.rec-time { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rec-roll { display: block; width: 100%; height: 150px; border-radius: 10px; border: 1px solid var(--border); background: var(--paper); }
+.rec-item { padding: 10px 0; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
+.rec-item:last-child { border-bottom: 0; }
+.rec-head { display: flex; flex-direction: column; gap: 2px; }
+.tabs button.recording-now span::after { content: " ●"; color: #c8322f; }

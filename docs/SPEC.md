@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.9 · 2026-12-17
+Version 2.10 · 2026-12-17
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -616,6 +616,72 @@ The scorer (`evaluate`) reports which tap matched each onset. Its scoring is unc
   - rhythm totals
   - `crossCheck` per logged group: `sight | ear | review | game | rhythm | review-rhythm`. For each, `promptsFromRuns` / `correctFromRuns` (the app's tallies) against `promptsFromRows` / `correctFromRows`, counted from the rows excluding abandoned prompts, plus `match`.
 
+## 11c. Music recorder (2.10.0+)
+
+A separate **🎙 Record** tab, between Practice and Settings in the tab bar. It records everything the piano sends, so a performance can be sent to an AI for feedback. **It is independent of practice data:** recordings live in their own IndexedDB database (`note-trainer-recordings`, store `recordings`). They are **not** in backups, are not affected by Reset history, and are deleted one by one in the tab.
+
+**Input**
+- `MidiHub` emits a `message` event for every channel message (`status < 0xF0`): note on/off with velocities, controllers (pedals), program, pressure and pitch bend. The event carries `{ data, ts, arrival, deviceMs, source, clock }`.
+- **Bluetooth timing:** `parseBleMidi` keeps each message's 13-bit BLE-MIDI timestamp (`msg.bleTs`: header high 6 bits + timestamp-byte low 7 bits; the high part increments when the low part wraps inside a packet).
+  - `BleClock` unwraps it into a continuous piano-clock ms count (`deviceMs`), choosing the 8192-ms wrap closest to the arrival time.
+  - Exercises keep using the arrival time, so their timing is unchanged.
+- **Final event times** are computed when recording stops (`finaliseEvents`):
+  - The events are split into stretches of continuous piano clock (a new stretch starts when `arrival − deviceMs` jumps by more than 300 ms, e.g. after a reconnect).
+  - Each stretch gets offset = min(`arrival − deviceMs`), and t = `deviceMs + offset − recordingStart`.
+  - So **intervals are exactly the piano's**, with no Bluetooth delivery jitter.
+  - Messages without a BLE timestamp (Web MIDI) use the arrival time.
+  - `timing` is `piano-clock`, `arrival` or `mixed`.
+
+**Recording flow**
+- **Before recording:** optional "What are you playing?" (title) and "What should the feedback focus on?" fields.
+- **● Record** is enabled only while a piano is connected, and is refused while an exercise or daily session runs.
+- **While recording:** elapsed time, live note count, a pedal indicator, and a 12-second scrolling piano roll (pitch vertical, velocity as opacity). A red dot appears on the Record tab, and the screen is kept on. Recording continues if you switch tabs.
+- **Autosave** every 10 s, with `status: 'recording'`. A recording still running when the app closed is finished from its autosave on the next open and marked `interrupted`. Background time is recorded.
+- **■ Stop** saves the recording; one with no events is discarded with a message.
+
+**Saved record:** `{ id, startedAt, endedAt, durationMs, status, interrupted?, title, focus, playerName, appVersion, deviceName, source, timing, backgroundMs, events: [[tMs, status, data1, data2?]] }`.
+
+**Recordings list** (newest first), each with title, date, duration, note count and focus, and these actions:
+- **▶ Play / ■ Stop:**
+  - **Piano connected and app sounds on the piano:** the original bytes are sent at their times, so velocities and pedals are exact; Stop sends sustain-off and all-notes-off.
+  - **Otherwise:** the phone synth plays each note to its sounding end, with volume from velocity.
+- **🤖 Send to AI · size:** shares `note-trainer-recording-YYYY-MM-DD-HHMM.txt` (text/plain, JSON).
+  - The file is prepared when the list renders, so the tap calls `navigator.share` without waiting.
+  - The share and fallback behaviour is the same as section 11b.
+- **⬇ MIDI file:** a Standard MIDI File (format 0, 480 PPQ, tempo 120 → 0.96 ticks per ms, track name = title).
+- **🗑 Delete,** after confirmation.
+
+**Notes from events** (`analyseEvents`):
+- A note-on with velocity > 0 opens a note.
+- A note-off, or a note-on with velocity 0, closes the oldest open note of that key and channel (release velocity only from `0x80`).
+- Notes still open at Stop end at the recording end and are flagged `unclosed`.
+- Sustain is CC64, down when the value is ≥ 64. `sustainAtStart` / `sustainAtRelease` are recorded. `soundingEndMs` extends a note released under the pedal to the pedal-up.
+
+**Statistics** (`computeStats`, heuristics):
+- Notes, onset groups (notes starting within 40 ms of each other), chords.
+- Notes per second, pitch range.
+- Velocity: mean, SD, min, max, p10, p90, by register (below middle C vs from middle C up).
+- Inter-onset intervals between groups: median, p10, p90, CV. Also `tempoIfMedianIsOneBeat`, tempo drift (median interval in the first vs last third), and chord spread.
+- Articulation: legato share and median overlap between consecutive single notes within an octave; median note duration.
+- Sustain: presses, share of time down, median press. Soft pedal used.
+- Silences over 2 s, and the 5 longest pauses.
+
+**"Send to AI" file contents:**
+- `format` and `formatVersion`
+- `request`: asks the assistant to analyse the performance and include:
+  - what was played
+  - strengths
+  - problems, each with an mm:ss time: timing and tempo, hesitations, likely wrong notes, dynamics and hand balance, articulation, pedalling, chord synchronisation
+  - **suggestions how to improve play**, as concrete practice steps ordered by impact
+  - the player's focus first
+  - and to say when something is uncertain.
+- `player` (name, title, focus)
+- `recording` (time, time zone, duration, device, source, timing, background time, interrupted, app version)
+- `readme` (what it is, the tables, MIDI basics, timing, statistics, limitations)
+- `dictionary`
+- `stats`
+- tables `notes`, `controls` and `events`, each as `{columns, rows}`, one row per line.
+
 ## 11a. Versioning, changelog and update notice
 
 - **Single source of truth:** `js/version.js` is a classic script (not a module) that sets `self.APP_VERSION` (semver, e.g. `2.3.0`) and `self.APP_CHANGELOG` (`[{ version, date, items: [string] }]`, newest first). `index.html` loads it before the app module, and the service worker loads it with `importScripts`. `CHANGELOG.md` mirrors it for readers of the repository.
@@ -651,6 +717,7 @@ The scorer (`evaluate`) reports which tap matched each onset. Its scoring is unc
 15. Every wrong key and every timeout in any notes exercise (sight, ear, review, Hidden Melody) appears in the run's mistakes and in Common confusions; rhythm failures appear in rhythm accuracy and the rhythm retry queue.
 16. Every answer, early key and timeout from 2.9.0 on is in the answer log with a correct `responseMs`. Rhythm rounds store expected and tapped times on one clock. In the AI export, `summary.crossCheck` matches the rows for every group; it also survives backup → reset → restore with identical row counts.
 17. "Export for AI analysis" opens the share sheet with one text/plain file. Cancelling does nothing, and a failure or missing share support downloads the file with a message. A storage failure always shows a banner.
+18. Music recorder: with a Bluetooth piano, recorded intervals equal the piano's own timestamps (jitter removed, 8192-ms wrap handled). The notes, pedal, statistics and AI file are correct, and the AI file asks for suggestions how to improve. Send to AI shares one text file (download fallback), and the MIDI file is valid. Playback reproduces the original bytes on the piano. An interrupted recording is recovered from its autosave. Recordings are not in backups and survive Reset history.
 
 ---
 
@@ -678,6 +745,8 @@ The scorer (`evaluate`) reports which tap matched each onset. Its scoring is unc
 | `js/version.js` | `APP_VERSION` and `APP_CHANGELOG` (classic script, shared with the service worker) |
 | `js/log.js` | IndexedDB answer log and rhythm rounds, data version, storage errors, persistent storage |
 | `js/runlog.js` | per-run context (player, version, platform, audio, active/background time, gaps) and per-prompt attempt buffering |
+| `js/recordings.js` | recordings database, raw capture → timed events, notes/pedal analysis, statistics, Send-to-AI file, MIDI file |
+| `js/recorder-ui.js` | Record tab: capture, live piano roll, autosave/recovery, list, playback, share |
 | `js/ai-export.js` | readme, dictionary, tables, summary and serialization of the AI export |
 | `js/updates.js` | version comparison, deployed-version check, "just updated" detection, changelog HTML |
 | `CHANGELOG.md` | human-readable changelog (mirror of `js/version.js`) |
