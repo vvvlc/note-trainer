@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+# Song files derived from copyrighted arrangements stay out of the public repository.
+songs/private/
