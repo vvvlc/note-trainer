@@ -7,6 +7,7 @@ import { playNote, unlockAudio, setSoundSink, audioInfo } from './audio.js';
 import { setStorageErrorHandler, storageStatus, onDataChange, getDataVersion } from './log.js';
 import { buildAiExport } from './ai-export.js';
 import { initRecorder } from './recorder-ui.js';
+import { initSongs } from './songs-ui.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
 import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { MelodyGame } from './game-ex.js';
@@ -25,6 +26,7 @@ let freeRun = false; // a single exercise started with Start / Retry mistakes
 let freeStop = false; // user pressed Stop (do not chain to the next review step)
 let wakeLock = null;
 let recorder = null; // music recorder (Record tab)
+let songsUi = null; // Songs tab
 
 // ---------- UI facade used by exercises ----------
 const kb = new VirtualKeyboard($('#keyboard'), (m, ts, source) => {
@@ -662,6 +664,7 @@ function showView(name) {
   document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (name === 'stats') renderStats();
   if (name === 'record') recorder.show();
+  if (name === 'songs') songsUi.show(); else songsUi?.hide();
   if (name === 'settings') {
     renderStorageStatus();
     if (aiIsStale()) prepareAiExport();
@@ -738,6 +741,7 @@ if (!midi.bluetoothSupported) $('#btBtn').title = 'Web Bluetooth needs Chrome on
 midi.autoInit();
 updateWakeLock();
 renderStorageStatus(true); // ask the browser to keep our data (persistent storage)
+songsUi = initSongs({ midi, S, toast, downloadFile, soundsOnPiano: () => soundsOnPiano() });
 recorder = initRecorder({
   midi, S, toast, shareOrDownload, downloadFile, appVersion: RUNNING_VERSION,
   isBusy: () => (activeEx || session ? 'Stop the current exercise first, then record.' : null),

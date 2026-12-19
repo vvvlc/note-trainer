@@ -1,5 +1,5 @@
 // Persistence: settings, runs and small state in localStorage; the detailed answer log in IndexedDB (log.js).
-import { reportStorageError, bumpDataVersion, dumpLog, replaceLog, clearLog } from './log.js';
+import { reportStorageError, bumpDataVersion, dumpLog, replaceLog, clearLog, listSongs, replaceSongs } from './log.js';
 
 const K_SETTINGS = 'nt.settings.v1';
 const K_RUNS = 'nt.runs.v1';
@@ -106,6 +106,7 @@ export async function exportAll() {
     app: 'note-trainer', version: 3, exported: new Date().toISOString(),
     settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(),
     attempts: log.attempts, rhythmRounds: log.rhythmRounds,
+    songs: await listSongs(),
   };
 }
 
@@ -119,6 +120,7 @@ export async function importAll(data) {
   if (Array.isArray(data.daily)) write(K_DAILY, data.daily);
   if (data.games) write(K_GAMES, data.games);
   await replaceLog({ attempts: data.attempts || [], rhythmRounds: data.rhythmRounds || [] });
+  if (Array.isArray(data.songs)) await replaceSongs(data.songs);
   bumpDataVersion();
 }
 

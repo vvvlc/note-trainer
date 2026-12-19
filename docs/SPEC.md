@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.11 · 2026-12-19
+Version 2.12 · 2026-12-19
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -683,6 +683,50 @@ A separate **🎙 Record** tab, between Practice and Settings in the tab bar. It
 - `stats`
 - tables `notes`, `controls` and `events`, each as `{columns, rows}`, one row per line.
 
+## 11d. Songs (2.12.0+, phase 2 of 5)
+
+A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It is separate from the drills, the daily practice and the Coach.
+
+**Song files:** `note-trainer-song` format v1, documented in `songs/README.md` and produced by `js/song-format.js`.
+- Each file is self-contained: the notation (measures, notes with spelling, staff/hand, voice, ties, chords, rests) and the reference performance from the MIDI (piano notes per hand with velocities, sustain pedal, band accompaniment notes and controller/program events).
+- It also embeds the original MusicXML (`musicxml`, for drawing) and the original MIDI (`midiBase64`), plus a score-vs-MIDI cross-check (`check`).
+- `tools/convert-song.mjs` converts from the command line, accepting `.musicxml`, `.xml` and `.mxl`, with an optional `.mid`.
+- **Copyrighted arrangements stay out of this public repository** (`songs/private/` is git-ignored); they live in the private `note-trainer-songs` repository.
+
+**Storage:** IndexedDB `note-trainer-log` v2, store `songs` (keyPath `id`). Songs are included in backups (`songs` in backup v3), restored with them, and **not** cleared by Reset history.
+
+**Import** (`js/song-import.js`):
+- **Song `.json`:** validated as format, version 1, with notes, measures and the embedded score.
+- **Score with optional `.mid`:** `.musicxml`, `.xml` or `.mxl` (unzipped with `DecompressionStream('deflate-raw')`), converted on the phone.
+- **A `.mid` alone** is refused with "A MIDI file alone has no notation…".
+- **Re-importing** a song with the same id replaces it ("Updated"). The toast shows "title · N measures · matched/total notes match the MIDI".
+
+**Song list:** alphabetical, showing title, composer, key, metre, tempo and measure count. Tap a song to open it.
+
+**Song page:**
+- **Header:** title, metadata, and "‹ Songs" back to the list.
+- **Measure picker:** one horizontally scrolling row of measure buttons, scrolled to the selection.
+  - The first tap sets the start ("From measure N: tap the last measure"); the second sets the end, swapping the two if needed, and redraws the score.
+- **Hands:** right / left / both.
+- **Tempo:** 40–120 % of the song tempo, shown with the resulting ♩ value.
+- **Band accompaniment:** a checkbox, shown only when the MIDI has band channels; the instruments are named.
+- **▶ Listen / ■ Stop.**
+- **Remembered per song** (localStorage `nt.songui.<id>`): selection, hands, tempo and band.
+- **Score:** OpenSheetMusicDisplay 2.3.1 (BSD-3, `vendor/`), loaded only when the Songs tab is first used, and cached offline. It draws only the selected measures (`drawFromMeasureNumber` / `drawUpToMeasureNumber`), on the paper card, with no title or part names.
+  - Narrower than 600 px: 2 measures per line, zoom `clamp(width/480, 0.6, 0.85)`.
+  - Wider: 4 per line, zoom `clamp(width/820, 0.9, 1.35)`.
+  - It redraws when the width changes by 20 px or more.
+- **Below the score:** the cross-check summary, the source and copyright text, **⬇ Song file** (the clean single-file JSON) and **🗑 Delete song** (with confirmation; practice history is kept).
+
+**Listen:**
+- **Notes:** the reference piano notes of the selected measures for the chosen hands (or the score's struck notes, if there is no MIDI), at the chosen tempo, starting 0.4 s after the tap.
+- **On the piano** (connected, and app sounds on the piano):
+  - Notes are sent on channel 1 with their reference velocities and lengths, and the reference sustain spans as CC64.
+  - With the band on: first the band channels' controller and program state at the selection start, then their events and notes inside the selection, on their own channels.
+- **Otherwise:** the phone synth plays the piano notes. The band needs the piano, and a toast says so.
+- **While playing:** the measure being played is outlined on the picker.
+- **Stop:** clears the timers and sends sustain-off and all-notes-off, including on the band channels.
+
 ## 11a. Versioning, changelog and update notice
 
 - **Single source of truth:** `js/version.js` is a classic script (not a module) that sets `self.APP_VERSION` (semver, e.g. `2.3.0`) and `self.APP_CHANGELOG` (`[{ version, date, items: [string] }]`, newest first). `index.html` loads it before the app module, and the service worker loads it with `importScripts`. `CHANGELOG.md` mirrors it for readers of the repository.
@@ -719,6 +763,7 @@ A separate **🎙 Record** tab, between Practice and Settings in the tab bar. It
 16. Every answer, early key and timeout from 2.9.0 on is in the answer log with a correct `responseMs`. Rhythm rounds store expected and tapped times on one clock. In the AI export, `summary.crossCheck` matches the rows for every group; it also survives backup → reset → restore with identical row counts.
 17. "Export for AI analysis" opens the share sheet with one text/plain file. Cancelling does nothing, and a failure or missing share support downloads the file with a message. A storage failure always shows a banner.
 18. Music recorder: with a Bluetooth piano, recorded intervals equal the piano's own timestamps (jitter removed, 8192-ms wrap handled). The notes, pedal, statistics and AI file are correct, and the AI file asks for suggestions how to improve. Send to AI shares one text file (download fallback), and the MIDI file is valid. Playback reproduces the original bytes on the piano. An interrupted recording is recovered from its autosave. Recordings are not in backups and survive Reset history.
+19. Songs: a one-file song .json imports and is listed. A MusicXML + MIDI pair is converted on the phone. The score draws only the selected measures. Listen for one hand sends exactly that hand's reference notes for the selection, and the band uses its own channels and programs. Songs survive Reset history and come back with a restore.
 
 ---
 
@@ -747,6 +792,11 @@ A separate **🎙 Record** tab, between Practice and Settings in the tab bar. It
 | `js/log.js` | IndexedDB answer log and rhythm rounds, data version, storage errors, persistent storage |
 | `js/runlog.js` | per-run context (player, version, platform, audio, active/background time, gaps) and per-prompt attempt buffering |
 | `js/recordings.js` | recordings database, raw capture → timed events, notes/pedal analysis, statistics, Send-to-AI file, MIDI file |
+| `js/song-format.js` | song format: MusicXML and MIDI parsers, alignment, cross-check, single-file serialization |
+| `js/song-import.js` | importing songs on the phone (.json, .musicxml/.xml/.mxl + .mid) |
+| `js/songs-ui.js` | Songs tab: list, song page, measure picker, score (OSMD), Listen with optional band |
+| `vendor/opensheetmusicdisplay-2.3.1.min.js` | score renderer (BSD-3, licence in `vendor/`) |
+| `tools/convert-song.mjs` | command-line converter |
 | `js/recorder-ui.js` | Record tab: capture, live piano roll, autosave/recovery, list, playback, share |
 | `js/ai-export.js` | readme, dictionary, tables, summary and serialization of the AI export |
 | `js/updates.js` | version comparison, deployed-version check, "just updated" detection, changelog HTML |

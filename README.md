@@ -18,6 +18,7 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 | 🔁 Mistakes | Every wrong note, timeout and failed rhythm is saved, comes back later in the run and in the daily review, and weak notes show up more often |
 | 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |
 | 💾 Data | Stored on the device (settings and runs in localStorage, the per-answer log in IndexedDB); export/import a JSON backup |
+| 🎼 Songs | Import a piece (one song .json, or MusicXML + MIDI), pick measures and hands, see the score, listen at any tempo with optional band accompaniment. Learning modes and progress come next |
 | 🎙 Music recorder | Record what you play on the piano (notes, velocities, pedals, piano-clock timing); play back, save as .mid, or 🤖 Send to AI for feedback with suggestions how to improve |
 | 🤖 AI analysis | Settings → Data → Export for AI analysis: a self-describing text file (readme, column dictionary, changelog, runs, answers, rhythm taps, summary) shared to the Claude app |
 
@@ -71,6 +72,8 @@ Pick one:
 - **LAN only over plain HTTP:** on the phone, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://wyse:8080`, and relaunch Chrome.
 
 Then open it in Chrome and choose **⋮ → Add to Home screen** to install it full-screen.
+
+Third-party code: [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) 2.3.1 (BSD-3-Clause, `vendor/opensheetmusicdisplay-LICENSE.txt`) draws the scores.
 
 ## Project layout
 

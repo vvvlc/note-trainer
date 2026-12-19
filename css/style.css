@@ -421,3 +421,26 @@ body.running .player-bar { display: none; }
 .rec-item:last-child { border-bottom: 0; }
 .rec-head { display: flex; flex-direction: column; gap: 2px; }
 .tabs button.recording-now span::after { content: " ●"; color: #c8322f; }
+
+/* songs */
+.song-row { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; gap: 2px; margin: 6px 0; padding: 10px 12px; }
+.song-top { display: flex; align-items: flex-start; gap: 8px; }
+.song-titles { display: flex; flex-direction: column; min-width: 0; }
+.song-titles h2 { margin: 0; }
+.song-range { margin: 8px 0 4px; font-size: 15px; }
+.mstrip { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 3px 2px 6px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.mstrip .mbox { flex: none; scroll-snap-align: start; }
+.mbox { min-width: 36px; height: 32px; padding: 0 4px; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 6px; }
+.mbox.sel { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); border-color: var(--accent); }
+.mbox.edge { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+.mbox.playing { outline: 3px solid #1f8a4c; outline-offset: 1px; }
+.song-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+.song-controls .check { margin: 0 !important; font-size: 14px; }
+#songBandNames { display: block; }
+@media (orientation: landscape) and (max-height: 500px) { #songBandNames { display: none; } .song-titles h2 { font-size: 16px; } .song-top { align-items: center; } }
+.song-controls .seg { margin: 0; }
+.song-tempo { display: flex; flex-direction: column; min-width: 180px; flex: 1; font-size: 14px; }
+.song-tempo input { accent-color: var(--accent); }
+.song-paper { min-height: 120px; margin-bottom: 12px; display: block; padding: 6px; }
+.song-score { width: 100%; overflow-x: auto; }
+.song-score svg { max-width: 100%; height: auto; }

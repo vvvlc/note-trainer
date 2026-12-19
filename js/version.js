@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.11.0';
+self.APP_VERSION = '2.12.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.12.0', date: '2026-12-19',
+    items: [
+      'New 🎼 Songs tab: import a song (one .json file, or a MusicXML score with its MIDI) and pick it from your song list',
+      'See the score of the measures you choose (real notation, 2 per line in portrait, 4 in landscape)',
+      'Choose right hand, left hand or both, and the tempo; ▶ Listen plays the selection on the piano (with the original velocities and pedal) or on the phone, optionally with the band accompaniment',
+      'Songs are included in backups and kept by Reset history',
+    ],
+  },
   {
     version: '2.11.0', date: '2026-12-19',
     items: [

@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.12.0 — 2026-12-19
+- New 🎼 Songs tab: import a song (one .json file, or a MusicXML score with its MIDI) and pick it from your song list
+- See the score of the measures you choose (real notation, 2 per line in portrait, 4 in landscape)
+- Choose right hand, left hand or both, and the tempo; ▶ Listen plays the selection on the piano (with the original velocities and pedal) or on the phone, optionally with the band accompaniment
+- Songs are included in backups and kept by Reset history
+
 ## 2.11.0 — 2026-12-19
 - On-screen keyboard follows the clef: it slides to the low end for bass prompts and to the high end for treble prompts
 - Keys are sized so 3 octaves are visible in landscape (at least 24 px wide in portrait)

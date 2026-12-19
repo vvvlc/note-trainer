@@ -117,6 +117,53 @@
       </div>
     </section>
 
+    <!-- SONGS -->
+    <section id="view-songs" class="view" hidden>
+      <div id="songsList">
+        <div class="card">
+          <div class="card-head">
+            <h2>🎼 Songs</h2>
+            <label class="button small primary">Import song<input type="file" id="songImport" multiple accept=".json,.musicxml,.xml,.mxl,.mid,.midi,application/json,text/xml" hidden></label>
+          </div>
+          <div id="songItems"></div>
+          <p class="hint">A song <b>.json</b> is all you need. You can also choose a MusicXML score with its MIDI file (both at once); the app converts them. Songs are kept on this phone and included in backups.</p>
+        </div>
+      </div>
+      <div id="songView" hidden>
+        <div class="card">
+          <div class="song-top">
+            <button type="button" id="songBack" class="small ghost">‹ Songs</button>
+            <div class="song-titles"><h2 id="songTitle"></h2><span id="songMeta" class="muted small-text"></span></div>
+          </div>
+          <div class="song-range"><b id="songRange"></b></div>
+          <div id="songMeasures" class="mstrip" aria-label="Measures: tap the first, then the last"></div>
+          <div class="song-controls">
+            <div class="seg small" role="radiogroup" aria-label="Hands">
+              <label><input type="radio" name="songHands" value="right"><span>Right</span></label>
+              <label><input type="radio" name="songHands" value="left"><span>Left</span></label>
+              <label><input type="radio" name="songHands" value="both"><span>Both</span></label>
+            </div>
+            <label class="song-tempo">Tempo <output id="songTempoOut"></output>
+              <input type="range" id="songTempo" min="40" max="120" step="5"></label>
+            <label class="check" id="songBandRow"><input type="checkbox" id="songBand"> Band accompaniment <span class="muted small-text" id="songBandNames"></span></label>
+            <button type="button" id="songListen" class="primary">▶ Listen</button>
+          </div>
+        </div>
+        <div class="paper song-paper">
+          <div id="songScore" class="song-score"></div>
+          <p id="songScoreStatus" class="muted small-text"></p>
+        </div>
+        <div class="card">
+          <p class="small-text" id="songCheck"></p>
+          <p class="muted small-text" id="songSource"></p>
+          <div class="btn-row">
+            <button type="button" id="songDownload" class="small">⬇ Song file</button>
+            <button type="button" id="songDelete" class="small ghost danger">🗑 Delete song</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SETTINGS -->
     <section id="view-settings" class="view" hidden>
       <form id="settingsForm" class="settings" onsubmit="return false">
@@ -336,6 +383,7 @@
   <nav class="tabs">
     <button type="button" data-view="practice" class="active">🎹<span>Practice</span></button>
     <button type="button" data-view="record" id="recordTab">🎙<span>Record</span></button>
+    <button type="button" data-view="songs">🎼<span>Songs</span></button>
     <button type="button" data-view="settings">⚙️<span>Settings</span></button>
     <button type="button" data-view="stats">📈<span>Progress</span></button>
   </nav>

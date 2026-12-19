@@ -5,7 +5,7 @@
 // export is stale), storage-error reporting, and the persistent-storage request.
 
 const DB_NAME = 'note-trainer-log';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // v2 adds the songs store
 let dbPromise = null;
 let errorHandler = (msg) => console.warn(msg);
 const changeListeners = new Set();
@@ -42,6 +42,7 @@ function openDb() {
         s.createIndex('t', 't');
         s.createIndex('runId', 'runId');
       }
+      if (!db.objectStoreNames.contains('songs')) db.createObjectStore('songs', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -114,4 +115,15 @@ export async function storageStatus(request = false) {
     }
   } catch { /* unsupported */ }
   return out;
+}
+
+// ---------- songs (learning tab): full song files, kept in backups, not cleared by Reset history ----------
+export const putSong = (song) => tx('songs', 'readwrite', (s) => s.put(song)).then(() => bumpDataVersion())
+  .catch((e) => { reportStorageError('The song', e); throw e; });
+export const getSong = (id) => tx('songs', 'readonly', (s) => s.get(id));
+export const listSongs = () => tx('songs', 'readonly', (s) => s.getAll()).catch(() => []);
+export const deleteSong = (id) => tx('songs', 'readwrite', (s) => s.delete(id)).then(() => bumpDataVersion());
+export async function replaceSongs(songs) {
+  await tx('songs', 'readwrite', (s) => { s.clear(); for (const x of songs) s.put(x); });
+  bumpDataVersion();
 }
