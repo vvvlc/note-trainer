@@ -11,6 +11,7 @@ export class VirtualKeyboard {
   build(loMidi, hiMidi) {
     if (this.range && this.range[0] === loMidi && this.range[1] === hiMidi) return;
     this.range = [loMidi, hiMidi];
+    this.focus = null;
     this.keys.clear();
     const inner = document.createElement('div');
     inner.className = 'kb-inner';
@@ -51,15 +52,34 @@ export class VirtualKeyboard {
     this.fit();
   }
 
-  // Stretch keys to fill the available width (landscape), but never below a playable size (then scroll).
+  // Key width: fill the width when the whole range fits; otherwise make at least 3 octaves (21 white keys)
+  // visible, but never narrower than a playable 24 px (then the rest scrolls, see focusClef).
   fit() {
     const inner = this.el.firstElementChild;
     if (!inner || !this.whites || !this.el.clientWidth) return;
     const avail = this.el.clientWidth - 16;
-    const wk = Math.max(32, Math.min(72, Math.floor(avail / this.whites)));
+    const wk = Math.max(24, Math.min(72, Math.floor(avail / Math.min(this.whites, 21))));
     this.el.style.setProperty('--wk', `${wk}px`);
     this.el.style.setProperty('--bk', `${Math.round(wk * 0.62)}px`);
-    requestAnimationFrame(() => { this.el.scrollLeft = (inner.scrollWidth - this.el.clientWidth) / 2; });
+    requestAnimationFrame(() => this.applyFocus(false));
+  }
+
+  /**
+   * Scroll by clef, never by note (that would hint at the answer): bass → the low end of the keyboard,
+   * treble → the high end, anything else → centred. Called for every prompt.
+   */
+  focusClef(clef) {
+    this.focus = clef || null;
+    this.applyFocus(true);
+  }
+
+  applyFocus(smooth) {
+    const inner = this.el.firstElementChild;
+    if (!inner) return;
+    const max = Math.max(0, this.el.scrollWidth - this.el.clientWidth); // includes the side padding
+    const left = this.focus === 'bass' ? 0 : this.focus === 'treble' ? max : max / 2;
+    if (Math.abs(this.el.scrollLeft - left) < 1) return;
+    this.el.scrollTo({ left, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
   mark(midi, cls) {

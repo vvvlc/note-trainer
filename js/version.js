@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.10.0';
+self.APP_VERSION = '2.11.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.11.0', date: '2026-12-19',
+    items: [
+      'On-screen keyboard follows the clef: it slides to the low end for bass prompts and to the high end for treble prompts',
+      'Keys are sized so 3 octaves are visible in landscape (at least 24 px wide in portrait)',
+      'Fixed: the highest keys could be cut off at the right edge',
+    ],
+  },
   {
     version: '2.10.0', date: '2026-12-17',
     items: [

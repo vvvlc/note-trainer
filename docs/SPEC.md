@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.10 · 2026-12-17
+Version 2.11 · 2026-12-19
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -104,7 +104,8 @@ There are three tabs in a bottom navigation bar: **Practice**, **Settings** and 
   - shown when no piano is connected, or when "Always show on-screen keyboard" is on
   - the range covers whole octaves (C…B) around the current exercise's notes
   - scrolls horizontally, with the scroll centred on the range
-  - white key width = `clamp(32px, availableWidth / whiteKeyCount, 72px)`, recomputed on resize and rotation, so the keys fill the width in landscape and scroll only when they'd be narrower than 32 px; black keys are 62% of the white-key width; C keys labelled (C4, C5, …)
+  - white key width = `clamp(24px, availableWidth / min(whiteKeyCount, 21), 72px)`, recomputed on resize and rotation: the keys fill the width when the whole range fits, otherwise at least 3 octaves (21 white keys) are visible, never narrower than 24 px; black keys are 62% of the white-key width; C keys labelled (C4, C5, …)
+  - **follows the clef:** with every sight-reading or review prompt the keyboard scrolls (smoothly, about 0.3 s; instantly with reduced motion) to its **low end for bass** and its **high end for treble** prompts; ear prompts and the idle screen are centred. It scrolls by clef, never to the note, so the position gives no hint. The scroll range includes the container's side padding
   - pressing a key plays a synth tone (unless sound is off, or during rhythm)
 - **TAP pad:** a large dashed button replaces the keyboard during rhythm exercises and latency calibration when no piano is connected. Any piano key also works as a tap.
 

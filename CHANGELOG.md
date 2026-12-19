@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.11.0 — 2026-12-19
+- On-screen keyboard follows the clef: it slides to the low end for bass prompts and to the high end for treble prompts
+- Keys are sized so 3 octaves are visible in landscape (at least 24 px wide in portrait)
+- Fixed: the highest keys could be cut off at the right edge
+
 ## 2.10.0 — 2026-12-17
 - New 🎙 Record tab: records everything you play on the piano (notes, velocities, pedals) with the piano's own precise timing
 - 🤖 Send to AI shares a recording as a text file that asks for an analysis of your playing with suggestions how to improve (for example to the Claude app)

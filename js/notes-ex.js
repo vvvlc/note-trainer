@@ -202,6 +202,8 @@ export class NotesExercise {
     const p = this.prompt;
     this.openPromptLog(p);
     this.ui.kb.clearMarks();
+    // On-screen keyboard slides to the clef's end (bass = low, treble = high); ear prompts stay centred.
+    this.ui.kb.focusClef?.(p.kind === 'sight' ? p.clef : null);
     this.updateScore();
     if (p.kind === 'ear') return this.presentEar();
     this.draw();
