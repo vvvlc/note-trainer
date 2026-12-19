@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.13.0 — 2026-12-19
+- Songs: while a selection plays, the current measure is highlighted on the score and a cursor marks the current note
+- Songs: playing switches to a play layout with only the music (and the keyboard); the score is drawn so a whole line fits the screen and it scrolls to follow the music
+- Songs: without a piano, an on-screen piano sits at the bottom of the song page; the sounding notes light up, and tapping a key plays it
+
 ## 2.12.0 — 2026-12-19
 - New 🎼 Songs tab: import a song (one .json file, or a MusicXML score with its MIDI) and pick it from your song list
 - See the score of the measures you choose (real notation, 2 per line in portrait, 4 in landscape)

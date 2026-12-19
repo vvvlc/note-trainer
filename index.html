@@ -130,7 +130,11 @@
         </div>
       </div>
       <div id="songView" hidden>
-        <div class="card">
+        <div class="song-playbar">
+          <b id="songPlayRange"></b><span class="muted small-text" id="songPlayTempo"></span>
+          <button type="button" id="songPlayStop" class="small primary">■ Stop</button>
+        </div>
+        <div class="card song-setup">
           <div class="song-top">
             <button type="button" id="songBack" class="small ghost">‹ Songs</button>
             <div class="song-titles"><h2 id="songTitle"></h2><span id="songMeta" class="muted small-text"></span></div>
@@ -149,11 +153,12 @@
             <button type="button" id="songListen" class="primary">▶ Listen</button>
           </div>
         </div>
-        <div class="paper song-paper">
+        <div class="paper song-paper" id="songPaper">
           <div id="songScore" class="song-score"></div>
           <p id="songScoreStatus" class="muted small-text"></p>
         </div>
-        <div class="card">
+        <div id="songKbWrap" class="kb-wrap song-kb" hidden><div id="songKeyboard" class="keyboard"></div></div>
+        <div class="card song-info">
           <p class="small-text" id="songCheck"></p>
           <p class="muted small-text" id="songSource"></p>
           <div class="btn-row">

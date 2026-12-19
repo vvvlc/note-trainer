@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.12 · 2026-12-19
+Version 2.13 · 2026-12-19
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -724,8 +724,15 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
   - Notes are sent on channel 1 with their reference velocities and lengths, and the reference sustain spans as CC64.
   - With the band on: first the band channels' controller and program state at the selection start, then their events and notes inside the selection, on their own channels.
 - **Otherwise:** the phone synth plays the piano notes. The band needs the piano, and a toast says so.
-- **While playing:** the measure being played is outlined on the picker.
+- **While playing** (2.13.0+):
+  - **Play layout** (`body.songplay`): the header, tabs, setup card and info card are hidden; a bar shows the range, ♩ and **■ Stop**. The score fills the rest of the screen above the on-screen piano (if shown).
+  - The score is redrawn for the layout; if one line of music (all staves) is taller than the score area, the zoom shrinks so it fits (minimum 0.4). Width changes are ignored while playing; leaving the layout redraws the normal size.
+  - A frame loop follows the music: the current measure is outlined on the picker and highlighted on the score (a yellow box from the `.vf-stave` boxes of `g#osmd-m{index}-{staff}`), and the score scrolls so that line is visible.
+  - The OSMD cursor marks the current note: its steps (timestamps × 4 = quarters) are listed once at the start, then it steps forward as the music reaches each one.
+  - The sounding notes light up on the on-screen piano, which scrolls to keep them in view.
 - **Stop:** clears the timers and sends sustain-off and all-notes-off, including on the band channels.
+
+**On-screen piano** (2.13.0+): shown at the bottom of the song page (sticky) when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
 
 ## 11a. Versioning, changelog and update notice
 

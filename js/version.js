@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.12.0';
+self.APP_VERSION = '2.13.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.13.0', date: '2026-12-19',
+    items: [
+      'Songs: while a selection plays, the current measure is highlighted on the score and a cursor marks the current note',
+      'Songs: playing switches to a play layout with only the music (and the keyboard); the score is drawn so a whole line fits the screen and it scrolls to follow the music',
+      'Songs: without a piano, an on-screen piano sits at the bottom of the song page; the sounding notes light up, and tapping a key plays it',
+    ],
+  },
   {
     version: '2.12.0', date: '2026-12-19',
     items: [

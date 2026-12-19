@@ -3,6 +3,7 @@ import { putSong, listSongs, deleteSong } from './log.js';
 import { importSongFiles, summarize } from './song-import.js';
 import { rowsOf, serializeSong } from './song-format.js';
 import { playNote, audio, stopAll } from './audio.js';
+import { VirtualKeyboard } from './keyboard.js';
 
 const $ = (s) => document.querySelector(s);
 const OSMD_SRC = 'vendor/opensheetmusicdisplay-2.3.1.min.js';
@@ -100,6 +101,7 @@ export function initSongs(deps) {
     stopListen();
     song = null;
     renderList();
+    updateKeyboard();
   }
 
   function bpm() { return Math.round((song.tempo?.bpm || song.reference?.tempoBpm || 100) * ui.tempoPct / 100); }
@@ -131,6 +133,9 @@ export function initSongs(deps) {
     const num = (i) => song._measures[i - 1]?.number;
     $('#songRange').textContent = ui.picking ? `From measure ${num(ui.from)}: tap the last measure` : a === b ? `Measure ${num(a)}` : `Measures ${num(a)}–${num(b)}`;
     $('#songTempoOut').textContent = `${ui.tempoPct}% · ♩ ${bpm()}`;
+    $('#songPlayRange').textContent = $('#songRange').textContent;
+    $('#songPlayTempo').textContent = `♩ ${bpm()}`;
+    if (!ui.picking) updateKeyboard();
   }
 
   // keep the selected measures in view in the one-row strip
@@ -151,7 +156,7 @@ export function initSongs(deps) {
   });
   $('#songView').addEventListener('change', (e) => {
     if (!song) return;
-    if (e.target.name === 'songHands') ui.hands = e.target.value;
+    if (e.target.name === 'songHands') { ui.hands = e.target.value; updateKeyboard(); }
     if (e.target.id === 'songBand') ui.band = e.target.checked;
     saveUi();
   });
@@ -169,7 +174,8 @@ export function initSongs(deps) {
   });
 
   // ---------- score (OpenSheetMusicDisplay) ----------
-  async function renderScore() {
+  /** fitHeight (play layout): shrink the drawing so one line of music fits that many px. */
+  async function renderScore(fitHeight = 0) {
     if (!song) return;
     const token = ++renderToken;
     const box = $('#songScore');
@@ -185,6 +191,7 @@ export function initSongs(deps) {
         osmd = new self.opensheetmusicdisplay.OpenSheetMusicDisplay(box, {
           autoResize: false, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false,
           drawCredits: false, drawPartNames: false, drawPartAbbreviations: false, drawMeasureNumbers: true, drawingParameters: 'compacttight',
+          cursorsOptions: [{ type: 0, color: '#1f8a4c', alpha: 0.55, follow: false }],
         });
         await osmd.load(song.musicxml);
         osmdSongId = song.id;
@@ -195,6 +202,15 @@ export function initSongs(deps) {
       osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = perLine;
       osmd.zoom = width < 600 ? Math.max(0.6, Math.min(0.85, width / 480)) : Math.max(0.9, Math.min(1.35, width / 820));
       osmd.render();
+      const sysH = systemHeight();
+      if (fitHeight && sysH > fitHeight) {
+        osmd.zoom = Math.max(0.4, osmd.zoom * fitHeight / sysH * 0.97);
+        osmd.render();
+      }
+      lastWidth = box.clientWidth;
+      osmd.cursor?.hide();
+      if (!box.contains(measureHi)) box.appendChild(measureHi);
+      measureHi.hidden = true;
       $('#songScoreStatus').textContent = '';
     } catch (err) {
       $('#songScoreStatus').textContent = `The score could not be drawn: ${err.message || err}`;
@@ -205,10 +221,75 @@ export function initSongs(deps) {
   new ResizeObserver(() => {
     const w = $('#songScore').clientWidth;
     if (!song || Math.abs(w - lastWidth) < 20) return;
+    if (document.body.classList.contains('songplay')) return; // the play layout draws its own size; redrawn on stop
     lastWidth = w;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(renderScore, 250);
   }).observe($('#songScore'));
+
+  // height in px of one line of music (all staves), from the drawn score
+  function systemHeight() {
+    const svg = $('#songScore svg');
+    if (!svg) return 0;
+    const staves = Math.max(1, song.parts?.[0]?.staves || osmd.Sheet?.Instruments?.[0]?.Staves?.length || 2);
+    const lines = svg.querySelectorAll('g.osmd-staffline').length / staves;
+    return lines ? svg.getBoundingClientRect().height / lines : 0;
+  }
+
+  // ---------- measure highlight on the score ----------
+  const measureHi = document.createElement('div');
+  measureHi.className = 'measure-hi';
+  measureHi.hidden = true;
+  /** Box of measure i (1-based) on the drawn score, in px inside #songScore; null if not drawn.
+   *  OSMD draws each staff of a measure as <g id="osmd-m{index}-{staff}"> with the staff lines in .vf-stave. */
+  function measureBox(i) {
+    const box = $('#songScore'), svg = box.querySelector('svg');
+    const staves = svg ? [...svg.querySelectorAll(`g[id^="osmd-m${i - 1}-"] > .vf-stave`)] : [];
+    if (!staves.length) return null;
+    const rs = staves.map((g) => g.getBoundingClientRect()), b = box.getBoundingClientRect();
+    const pad = 12;
+    const top = Math.min(...rs.map((r) => r.top)) - pad, bottom = Math.max(...rs.map((r) => r.bottom)) + pad;
+    const left = Math.min(...rs.map((r) => r.left)), right = Math.max(...rs.map((r) => r.right));
+    return { left: left - b.left + box.scrollLeft, top: top - b.top, width: right - left, height: bottom - top };
+  }
+  function highlightMeasure(i) {
+    const r = i > 0 && measureBox(i);
+    measureHi.hidden = !r;
+    if (!r) return;
+    Object.assign(measureHi.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    // keep the playing line in view
+    const pane = $('#songPaper');
+    const y = r.top + $('#songScore').getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+    if (y < pane.scrollTop || y + r.height > pane.scrollTop + pane.clientHeight) pane.scrollTo({ top: Math.max(0, y - 6), behavior: 'smooth' });
+  }
+
+  // ---------- on-screen piano at the bottom (no piano connected) ----------
+  const kb = new VirtualKeyboard($('#songKeyboard'), (m) => {
+    if (deps.soundsOnPiano()) { midi.sendRaw([0x90, m, 80]); midi.sendRaw([0x80, m, 0], performance.now() + 500); } else playNote(m, 0, 1.0, 0.3);
+  });
+  const kbVisible = () => !midi.connected || deps.S.alwaysKeyboard;
+  function updateKeyboard() {
+    const wrap = $('#songKbWrap');
+    wrap.hidden = !song || !kbVisible();
+    if (wrap.hidden) return;
+    const [q0, q1] = rangeQ();
+    const ns = pianoNotes(q0, q1);
+    const lo = ns.length ? Math.min(...ns.map((n) => n.midi)) : 48, hi = ns.length ? Math.max(...ns.map((n) => n.midi)) : 72;
+    kb.build(Math.floor(lo / 12) * 12, Math.floor(hi / 12) * 12 + 11);
+  }
+  midi.addEventListener('status', () => updateKeyboard());
+  let litKeys = new Set();
+  function lightKeys(set) {
+    for (const m of litKeys) if (!set.has(m)) kb.keys.get(m)?.classList.remove('play');
+    for (const m of set) if (!litKeys.has(m)) kb.keys.get(m)?.classList.add('play');
+    litKeys = set;
+    if (!set.size || $('#songKbWrap').hidden) return;
+    // keep the sounding keys in view
+    const el = kb.el, keys = [...set].map((m) => kb.keys.get(m)).filter(Boolean);
+    if (!keys.length) return;
+    const l = Math.min(...keys.map((k) => k.offsetLeft)), r = Math.max(...keys.map((k) => k.offsetLeft + k.offsetWidth));
+    if (l < el.scrollLeft || r > el.scrollLeft + el.clientWidth) el.scrollTo({ left: Math.max(0, (l + r) / 2 - el.clientWidth / 2), behavior: 'smooth' });
+  }
 
   // ---------- listen ----------
   function rangeQ() {
@@ -224,8 +305,18 @@ export function initSongs(deps) {
       .map((n) => ({ q: n.startQ, d: n.soundingDurQ, midi: n.midi, vel: 72 }));
   }
 
-  function startListen() {
+  let startToken = 0;
+  async function startListen() {
     stopListen();
+    // play layout first (only the music and the keyboard), then draw so one line of music fits the screen
+    const token = ++startToken;
+    document.body.classList.add('songplay');
+    $('#songListen').textContent = '■ Stop';
+    $('#songPaper').scrollTop = 0;
+    await new Promise(requestAnimationFrame);
+    const pane = $('#songPaper');
+    await renderScore(pane.clientHeight - 16);
+    if (token !== startToken || !document.body.classList.contains('songplay')) return;
     const [q0, q1] = rangeQ();
     const msPerQ = 60000 / bpm();
     const t0 = performance.now() + 400;
@@ -268,15 +359,34 @@ export function initSongs(deps) {
       for (const n of notes) playNote(n.midi, base + (n.q - q0) * msPerQ / 1000, Math.max(0.12, n.d * msPerQ / 1000), 0.06 + 0.3 * (n.vel / 127));
       if (ui.band) deps.toast('The band plays only on the connected piano', 4000);
     }
-    // follow the playing measure on the strip
-    const a = Math.min(ui.from, ui.to), b = Math.max(ui.from, ui.to);
-    for (let i = a; i <= b; i++) {
-      const m = song._measures[i - 1];
-      timers.push(setTimeout(() => markPlaying(i), at(m.startQ) - performance.now()));
-    }
     timers.push(setTimeout(stopListen, at(q1) - performance.now() + 600));
-    playing = { timers, onPiano, band: ui.band };
-    $('#songListen').textContent = '■ Stop';
+    playing = { timers, onPiano, band: ui.band, raf: 0 };
+
+    // follow the music: measure on the strip and the score, cursor on the current note, keys on the keyboard
+    const a = Math.min(ui.from, ui.to), b = Math.max(ui.from, ui.to);
+    // cursor steps of the drawn measures: walk once, then step forward as the music reaches each one
+    const cur = osmd?.cursor;
+    const steps = [];
+    if (cur) {
+      cur.reset();
+      while (!cur.Iterator.EndReached && cur.Iterator.CurrentMeasureIndex < b && steps.length < 5000) { steps.push(cur.Iterator.currentTimeStamp.RealValue * 4); cur.next(); }
+      cur.reset();
+    }
+    let step = -1, shownMeasure = 0;
+    const tick = (now) => {
+      if (!playing) return;
+      const q = q0 + (now - t0) / msPerQ;
+      let mi = 0;
+      for (let i = a; i <= b; i++) if (song._measures[i - 1].startQ <= q + 1e-6) mi = i;
+      if (mi !== shownMeasure) { shownMeasure = mi; markPlaying(mi); highlightMeasure(mi); }
+      if (cur && steps.length && q >= steps[0] - 1e-6) {
+        if (step < 0) { step = 0; cur.show(); }
+        while (step + 1 < steps.length && steps[step + 1] <= q + 1e-6) { cur.next(); step++; }
+      }
+      lightKeys(new Set(notes.filter((n) => n.q <= q && q < n.q + Math.max(n.d, 0.25)).map((n) => n.midi)));
+      playing.raf = requestAnimationFrame(tick);
+    };
+    playing.raf = requestAnimationFrame(tick);
   }
 
   function markPlaying(i) {
@@ -284,8 +394,13 @@ export function initSongs(deps) {
   }
 
   function stopListen() {
-    if (!playing) return;
+    if (!playing) {
+      if (document.body.classList.contains('songplay')) { startToken++; leavePlayLayout(); } // stopped while preparing
+      return;
+    }
     playing.timers.forEach(clearTimeout);
+    cancelAnimationFrame(playing.raf);
+
     stopAll();
     if (playing.onPiano) {
       midi.sendRaw([0xb0, 64, 0]);
@@ -294,13 +409,22 @@ export function initSongs(deps) {
     }
     playing = null;
     markPlaying(-1);
+    leavePlayLayout();
+  }
+  function leavePlayLayout() {
     $('#songListen').textContent = '▶ Listen';
+    document.body.classList.remove('songplay');
+    osmd?.cursor?.hide();
+    measureHi.hidden = true;
+    lightKeys(new Set());
+    if (song) renderScore(); // back to the normal size
   }
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
+  $('#songPlayStop').addEventListener('click', stopListen);
 
   return {
-    show() { refresh(); if (song) renderScore(); },
+    show() { refresh(); if (song) { renderScore(); updateKeyboard(); } },
     hide() { stopListen(); },
   };
 }
