@@ -222,7 +222,8 @@ function findOffset(scoreNotes, midiNotes, ppq) {
 
 /**
  * Build a song from MusicXML text and (optionally) MIDI bytes.
- * opts: { id, musicxmlName, midiName, embedMusicXml = true }
+ * opts: { id, musicxmlName, midiName, embedMusicXml = true, embedMidi = true }
+ * The result is one self-contained file: notation, reference, and the original MusicXML and MIDI.
  */
 export function buildSong(musicXmlText, midiBytes = null, opts = {}) {
   const sc = parseMusicXml(musicXmlText);
@@ -248,6 +249,7 @@ export function buildSong(musicXmlText, midiBytes = null, opts = {}) {
     reference: null,
     check: null,
     musicxml: opts.embedMusicXml === false ? null : musicXmlText,
+    midiBase64: midiBytes && opts.embedMidi !== false ? toBase64(midiBytes instanceof Uint8Array ? midiBytes : new Uint8Array(midiBytes)) : null,
   };
   const refIndex = new Map(); // score note id -> reference note index
 
@@ -342,6 +344,21 @@ export function buildSong(musicXmlText, midiBytes = null, opts = {}) {
 }
 
 const table = (columns, rows) => ({ columns, rows });
+
+function toBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+}
+
+/** The original MIDI file embedded in a song (null if none). */
+export function songMidiBytes(song) {
+  if (!song.midiBase64) return null;
+  const bin = typeof atob === 'function' ? atob(song.midiBase64) : Buffer.from(song.midiBase64, 'base64').toString('latin1');
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 export const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-') || 'song';
 

@@ -28,6 +28,7 @@ one row per line.
 | `reference` | from the MIDI: `ppq`, `offsetQ` (MIDI quarter − score quarter), `tempoBpm`, `hands` (channel per hand), `notes` (`startQ, durQ, midi, velocity, channel, hand, scoreNote`), `pedal` (sustain spans), `accompaniment` (other channels: names, notes, and all controller/program events for faithful playback) |
 | `check` | conversion cross-check: notes matched between score and MIDI, unmatched notes on either side, reference timing vs the written beats |
 | `musicxml` | the original MusicXML, embedded for drawing the score |
+| `midiBase64` | the original MIDI file, base64-encoded, so the one JSON file is all the app needs |
 
 The converter finds the MIDI offset from the most common same-pitch time difference, picks the piano channels as
 those whose notes match the score, assigns each channel to the staff (hand) it matches most, and matches each struck
