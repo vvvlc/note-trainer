@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.13.0';
+self.APP_VERSION = '2.13.1';
 self.APP_CHANGELOG = [
+  {
+    version: '2.13.1', date: '2026-12-19',
+    items: [
+      "Songs: the song page fills the screen: the score in the middle, drawn so a whole line of music fits, and the on-screen piano always at the bottom (it no longer covers the score)",
+      "Songs: hands, tempo, band and the song file moved behind ⚙; on a landscape phone the app header and tabs are hidden on the song page (‹ goes back) and the title, measures, ⚙ and ▶ Listen share one row",
+      "Songs: rotating the phone while playing redraws the score for the new screen and the highlight and cursor carry on",
+      "Songs: the page no longer scrolls as a whole, so the piano stays put when you scroll the score",
+    ],
+  },
   {
     version: '2.13.0', date: '2026-12-19',
     items: [

@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.13.1 — 2026-12-19
+- Songs: the song page fills the screen: the score in the middle, drawn so a whole line of music fits, and the on-screen piano always at the bottom (it no longer covers the score)
+- Songs: hands, tempo, band and the song file moved behind ⚙; on a landscape phone the app header and tabs are hidden on the song page (‹ goes back) and the title, measures, ⚙ and ▶ Listen share one row
+- Songs: rotating the phone while playing redraws the score for the new screen and the highlight and cursor carry on
+- Songs: the page no longer scrolls as a whole, so the piano stays put when you scroll the score
+
 ## 2.13.0 — 2026-12-19
 - Songs: while a selection plays, the current measure is highlighted on the score and a cursor marks the current note
 - Songs: playing switches to a play layout with only the music (and the keyboard); the score is drawn so a whole line fits the screen and it scrolls to follow the music

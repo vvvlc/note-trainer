@@ -136,21 +136,29 @@
         </div>
         <div class="card song-setup">
           <div class="song-top">
-            <button type="button" id="songBack" class="small ghost">‹ Songs</button>
-            <div class="song-titles"><h2 id="songTitle"></h2><span id="songMeta" class="muted small-text"></span></div>
+            <button type="button" id="songBack" class="small ghost" aria-label="Back to songs">‹</button>
+            <div class="song-titles"><h2 id="songTitle"></h2><span class="small-text"><b id="songRange"></b> <span id="songMeta" class="muted"></span></span></div>
+            <button type="button" id="songOpts" class="small ghost" aria-expanded="false" aria-controls="songOptions" title="Hands, tempo, band">⚙</button>
+            <button type="button" id="songListen" class="small primary">▶ Listen</button>
           </div>
-          <div class="song-range"><b id="songRange"></b></div>
           <div id="songMeasures" class="mstrip" aria-label="Measures: tap the first, then the last"></div>
-          <div class="song-controls">
-            <div class="seg small" role="radiogroup" aria-label="Hands">
-              <label><input type="radio" name="songHands" value="right"><span>Right</span></label>
-              <label><input type="radio" name="songHands" value="left"><span>Left</span></label>
-              <label><input type="radio" name="songHands" value="both"><span>Both</span></label>
+          <div id="songOptions" class="song-options" hidden>
+            <div class="song-controls">
+              <div class="seg small" role="radiogroup" aria-label="Hands">
+                <label><input type="radio" name="songHands" value="right"><span>Right</span></label>
+                <label><input type="radio" name="songHands" value="left"><span>Left</span></label>
+                <label><input type="radio" name="songHands" value="both"><span>Both</span></label>
+              </div>
+              <label class="song-tempo">Tempo <output id="songTempoOut"></output>
+                <input type="range" id="songTempo" min="40" max="120" step="5"></label>
+              <label class="check" id="songBandRow"><input type="checkbox" id="songBand"> Band accompaniment <span class="muted small-text" id="songBandNames"></span></label>
             </div>
-            <label class="song-tempo">Tempo <output id="songTempoOut"></output>
-              <input type="range" id="songTempo" min="40" max="120" step="5"></label>
-            <label class="check" id="songBandRow"><input type="checkbox" id="songBand"> Band accompaniment <span class="muted small-text" id="songBandNames"></span></label>
-            <button type="button" id="songListen" class="primary">▶ Listen</button>
+            <p class="small-text" id="songCheck"></p>
+            <p class="muted small-text" id="songSource"></p>
+            <div class="btn-row">
+              <button type="button" id="songDownload" class="small">⬇ Song file</button>
+              <button type="button" id="songDelete" class="small ghost danger">🗑 Delete song</button>
+            </div>
           </div>
         </div>
         <div class="paper song-paper" id="songPaper">
@@ -158,14 +166,6 @@
           <p id="songScoreStatus" class="muted small-text"></p>
         </div>
         <div id="songKbWrap" class="kb-wrap song-kb" hidden><div id="songKeyboard" class="keyboard"></div></div>
-        <div class="card song-info">
-          <p class="small-text" id="songCheck"></p>
-          <p class="muted small-text" id="songSource"></p>
-          <div class="btn-row">
-            <button type="button" id="songDownload" class="small">⬇ Song file</button>
-            <button type="button" id="songDelete" class="small ghost danger">🗑 Delete song</button>
-          </div>
-        </div>
       </div>
     </section>
 

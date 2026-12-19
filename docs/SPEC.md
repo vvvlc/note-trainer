@@ -703,8 +703,8 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 
 **Song list:** alphabetical, showing title, composer, key, metre, tempo and measure count. Tap a song to open it.
 
-**Song page:**
-- **Header:** title, metadata, and "‹ Songs" back to the list.
+**Song page** (layout 2.13.1+): a full-height layout (`body.songopen`, while the Songs tab shows a song). The page itself never scrolls (`overflow: hidden`, `100dvh`); the setup card sits on top, the score fills the middle and scrolls inside its own area, and the on-screen piano (if shown) is at the bottom. On a landscape phone (height ≤ 500 px) the app header and tabs are hidden and the setup card is one row: ‹, title, measure picker, ⚙, ▶ Listen.
+- **Header:** ‹ (back to the list), title, the selected range and metadata, **⚙** (shows or hides the options: hands, tempo, band, cross-check, source, ⬇ Song file, 🗑 Delete; remembered per device in `nt.songopts`, folded by default), **▶ Listen**.
 - **Measure picker:** one horizontally scrolling row of measure buttons, scrolled to the selection.
   - The first tap sets the start ("From measure N: tap the last measure"); the second sets the end, swapping the two if needed, and redraws the score.
 - **Hands:** right / left / both.
@@ -715,8 +715,9 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 - **Score:** OpenSheetMusicDisplay 2.3.1 (BSD-3, `vendor/`), loaded only when the Songs tab is first used, and cached offline. It draws only the selected measures (`drawFromMeasureNumber` / `drawUpToMeasureNumber`), on the paper card, with no title or part names.
   - Narrower than 600 px: 2 measures per line, zoom `clamp(width/480, 0.6, 0.85)`.
   - Wider: 4 per line, zoom `clamp(width/820, 0.9, 1.35)`.
-  - It redraws when the width changes by 20 px or more.
-- **Below the score:** the cross-check summary, the source and copyright text, **⬇ Song file** (the clean single-file JSON) and **🗑 Delete song** (with confirmation; practice history is kept).
+  - It redraws when the width or the height of the score area changes by 20 px or more, also while playing (rotation); then the cursor and highlight start again from the current position.
+  - If one line of music (all staves) is taller than the score area, the zoom shrinks so it fits (minimum 0.4).
+- **Under ⚙:** the cross-check summary, the source and copyright text, **⬇ Song file** (the clean single-file JSON) and **🗑 Delete song** (with confirmation; practice history is kept).
 
 **Listen:**
 - **Notes:** the reference piano notes of the selected measures for the chosen hands (or the score's struck notes, if there is no MIDI), at the chosen tempo, starting 0.4 s after the tap.
@@ -732,7 +733,7 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
   - The sounding notes light up on the on-screen piano, which scrolls to keep them in view.
 - **Stop:** clears the timers and sends sustain-off and all-notes-off, including on the band channels.
 
-**On-screen piano** (2.13.0+): shown at the bottom of the song page (sticky) when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
+**On-screen piano** (2.13.0+): shown at the bottom of the song page when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
 
 ## 11a. Versioning, changelog and update notice
 

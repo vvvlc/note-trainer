@@ -41,9 +41,14 @@ export function initSongs(deps) {
     renderList();
   }
 
+  // the song page uses a full-height layout (body.songopen) while the Songs tab shows a song
+  let visible = false;
+  const setLayout = () => document.body.classList.toggle('songopen', visible && !!song);
+
   function renderList() {
     $('#songsList').hidden = !!song;
     $('#songView').hidden = !song;
+    setLayout();
     const el = $('#songItems');
     if (!songs.length) {
       el.innerHTML = '<p class="muted">No songs yet. Tap <b>Import song</b> and choose a song <b>.json</b> file, or a MusicXML score (<b>.musicxml</b>/<b>.mxl</b>) together with its <b>.mid</b>.</p>';
@@ -109,7 +114,7 @@ export function initSongs(deps) {
   function renderSong() {
     const s = song;
     $('#songTitle').textContent = s.title || 'Untitled';
-    $('#songMeta').textContent = `${s.composer || ''}${s.composer ? ' · ' : ''}${KEYS[s.key?.fifths] || ''} ${s.key?.mode || ''} · ${s.time.beats}/${s.time.beatType} · ♩ ${s.tempo?.bpm ?? '?'} · ${s._measures.length} measures`;
+    $('#songMeta').textContent = `· ${s.composer || ''}${s.composer ? ' · ' : ''}${KEYS[s.key?.fifths] || ''} ${s.key?.mode || ''} · ${s.time.beats}/${s.time.beatType} · ♩ ${s.tempo?.bpm ?? '?'} · ${s._measures.length} measures`;
     $('#songCheck').textContent = summarize(s);
     $('#songSource').textContent = [s.source?.midiCopyright, s.source?.musicxmlSoftware].filter(Boolean).join(' · ');
     // measure strip
@@ -174,8 +179,8 @@ export function initSongs(deps) {
   });
 
   // ---------- score (OpenSheetMusicDisplay) ----------
-  /** fitHeight (play layout): shrink the drawing so one line of music fits that many px. */
-  async function renderScore(fitHeight = 0) {
+  /** Draw the selected measures; shrink the drawing so one line of music (all staves) fits the score area. */
+  async function renderScore() {
     if (!song) return;
     const token = ++renderToken;
     const box = $('#songScore');
@@ -202,12 +207,13 @@ export function initSongs(deps) {
       osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = perLine;
       osmd.zoom = width < 600 ? Math.max(0.6, Math.min(0.85, width / 480)) : Math.max(0.9, Math.min(1.35, width / 820));
       osmd.render();
+      const fitHeight = $('#songPaper').clientHeight - 14;
       const sysH = systemHeight();
-      if (fitHeight && sysH > fitHeight) {
+      if (fitHeight > 40 && sysH > fitHeight) {
         osmd.zoom = Math.max(0.4, osmd.zoom * fitHeight / sysH * 0.97);
         osmd.render();
       }
-      lastWidth = box.clientWidth;
+      lastSize = [box.clientWidth, $('#songPaper').clientHeight];
       osmd.cursor?.hide();
       if (!box.contains(measureHi)) box.appendChild(measureHi);
       measureHi.hidden = true;
@@ -217,15 +223,24 @@ export function initSongs(deps) {
     }
   }
   let resizeTimer = 0;
-  let lastWidth = 0;
+  let lastSize = [0, 0];
   new ResizeObserver(() => {
-    const w = $('#songScore').clientWidth;
-    if (!song || Math.abs(w - lastWidth) < 20) return;
-    if (document.body.classList.contains('songplay')) return; // the play layout draws its own size; redrawn on stop
-    lastWidth = w;
+    const w = $('#songScore').clientWidth, h = $('#songPaper').clientHeight;
+    if (!song || !w || (Math.abs(w - lastSize[0]) < 20 && Math.abs(h - lastSize[1]) < 20)) return;
+    lastSize = [w, h];
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(renderScore, 250);
-  }).observe($('#songScore'));
+    // also while playing (screen rotated): redraw for the new size, then put the cursor back on the music
+    resizeTimer = setTimeout(async () => { await renderScore(); playing?.resync?.(); }, 250);
+  }).observe($('#songPaper'));
+
+  // ⚙ options (hands, tempo, band, file): folded away by default to leave room for the score
+  const setOpts = (open) => {
+    $('#songOptions').hidden = !open;
+    $('#songOpts').setAttribute('aria-expanded', String(open));
+    try { localStorage.setItem('nt.songopts', open ? '1' : '0'); } catch { /* per-device convenience */ }
+  };
+  try { setOpts(localStorage.getItem('nt.songopts') === '1'); } catch { setOpts(false); }
+  $('#songOpts').addEventListener('click', () => setOpts($('#songOptions').hidden));
 
   // height in px of one line of music (all staves), from the drawn score
   function systemHeight() {
@@ -314,8 +329,7 @@ export function initSongs(deps) {
     $('#songListen').textContent = '■ Stop';
     $('#songPaper').scrollTop = 0;
     await new Promise(requestAnimationFrame);
-    const pane = $('#songPaper');
-    await renderScore(pane.clientHeight - 16);
+    await renderScore();
     if (token !== startToken || !document.body.classList.contains('songplay')) return;
     const [q0, q1] = rangeQ();
     const msPerQ = 60000 / bpm();
@@ -365,7 +379,7 @@ export function initSongs(deps) {
     // follow the music: measure on the strip and the score, cursor on the current note, keys on the keyboard
     const a = Math.min(ui.from, ui.to), b = Math.max(ui.from, ui.to);
     // cursor steps of the drawn measures: walk once, then step forward as the music reaches each one
-    const cur = osmd?.cursor;
+    let cur = osmd?.cursor; // OSMD may replace its cursor when it redraws: looked up again on resync
     const steps = [];
     if (cur) {
       cur.reset();
@@ -373,6 +387,8 @@ export function initSongs(deps) {
       cur.reset();
     }
     let step = -1, shownMeasure = 0;
+    // after a redraw (screen rotated): start the cursor and highlight again; the next frame catches up
+    playing.resync = () => { cur = osmd?.cursor; cur?.reset(); cur?.hide(); step = -1; shownMeasure = 0; };
     const tick = (now) => {
       if (!playing) return;
       const q = q0 + (now - t0) / msPerQ;
@@ -424,7 +440,7 @@ export function initSongs(deps) {
   $('#songPlayStop').addEventListener('click', stopListen);
 
   return {
-    show() { refresh(); if (song) { renderScore(); updateKeyboard(); } },
-    hide() { stopListen(); },
+    show() { visible = true; setLayout(); refresh(); if (song) { renderScore(); updateKeyboard(); } },
+    hide() { stopListen(); visible = false; setLayout(); },
   };
 }

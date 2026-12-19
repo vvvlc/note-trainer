@@ -424,44 +424,69 @@ body.running .player-bar { display: none; }
 
 /* songs */
 .song-row { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; gap: 2px; margin: 6px 0; padding: 10px 12px; }
-.song-top { display: flex; align-items: flex-start; gap: 8px; }
-.song-titles { display: flex; flex-direction: column; min-width: 0; }
-.song-titles h2 { margin: 0; }
-.song-range { margin: 8px 0 4px; font-size: 15px; }
-.mstrip { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 3px 2px 6px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.mstrip { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 3px 2px 4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .mstrip .mbox { flex: none; scroll-snap-align: start; }
 .mbox { min-width: 36px; height: 32px; padding: 0 4px; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 6px; }
 .mbox.sel { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); border-color: var(--accent); }
 .mbox.edge { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .mbox.playing { outline: 3px solid #1f8a4c; outline-offset: 1px; }
-.song-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+
+/* song page: a full-height layout. Setup card on top, the score fills the middle (drawn so a whole line
+   fits), the on-screen piano sits at the bottom. */
+body.songopen main {
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+}
+body.songopen #view-songs, body.songopen #songView { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; max-width: none; width: 100%; }
+.song-setup { flex: none; margin: 0; padding: 8px 10px; }
+.song-top { display: flex; align-items: center; gap: 6px; }
+.song-top #songBack { padding: 4px 10px; font-size: 20px; line-height: 1; }
+.song-titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.song-titles h2 { margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-titles .small-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#songOpts { font-size: 18px; padding: 4px 10px; }
+#songOpts[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.song-options { max-height: 45vh; overflow-y: auto; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+.song-options p { margin: 6px 0; }
+.song-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .song-controls .check { margin: 0 !important; font-size: 14px; }
-#songBandNames { display: block; }
-@media (orientation: landscape) and (max-height: 500px) { #songBandNames { display: none; } .song-titles h2 { font-size: 16px; } .song-top { align-items: center; } }
 .song-controls .seg { margin: 0; }
+#songBandNames { display: block; }
 .song-tempo { display: flex; flex-direction: column; min-width: 180px; flex: 1; font-size: 14px; }
 .song-tempo input { accent-color: var(--accent); }
-.song-paper { min-height: 120px; margin-bottom: 12px; display: block; padding: 6px; }
-.song-score { width: 100%; overflow-x: auto; }
+.song-paper { flex: 1; min-height: 80px; margin: 0; display: block; padding: 4px 6px; overflow-y: auto; }
+.song-score { width: 100%; overflow-x: auto; position: relative; isolation: isolate; }
 .song-score svg { max-width: 100%; height: auto; }
-/* songs: playing position, on-screen piano, play layout */
-.song-score { position: relative; isolation: isolate; }
 .measure-hi { position: absolute; z-index: -2; background: color-mix(in srgb, #ffd54a 38%, transparent); border-radius: 4px; pointer-events: none; transition: left .12s, top .12s, width .12s; }
-.song-kb { position: sticky; bottom: 0; z-index: 2; background: var(--bg); padding-top: 4px; margin-bottom: 12px; }
-.song-kb .kb-inner { height: 120px; }
+.song-kb { flex: none; margin: 0 -8px; }
+.song-kb .keyboard { padding: 0 8px 2px; }
+.song-kb .kb-inner { height: clamp(96px, 22vh, 170px); }
 .kb-key.play { background: #8ec9ff; }
 .kb-black.play { background: #1e6fc0; }
-.song-playbar { display: none; }
-body.songplay .top, body.songplay .tabs, body.songplay .song-setup, body.songplay .song-info { display: none !important; }
-body.songplay main {
-  display: flex; flex-direction: column; overflow: hidden;
-  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+
+/* short landscape: no app header or tabs (‹ goes back to the list), and one top row:
+   ‹ title | measures | ⚙ ▶ */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.songopen .top, body.songopen .tabs { display: none !important; }
+  .song-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; }
+  .song-top { display: contents; }
+  .song-titles { flex: 0 1 190px; order: 0; }
+  .song-titles h2 { font-size: 15px; }
+  #songMeasures { flex: 1; min-width: 120px; order: 1; }
+  #songOpts { order: 2; }
+  #songListen { order: 3; }
+  .song-options { order: 4; flex-basis: 100%; max-height: 55vh; }
+  #songBandNames { display: none; }
+  .song-kb .kb-inner { height: clamp(80px, 30vh, 150px); }
 }
-body.songplay #view-songs, body.songplay #songView { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; max-width: none; width: 100%; }
+
+/* while playing: the setup card gives way to a thin bar with ■ Stop */
+.song-playbar { display: none; }
+body.songplay .top, body.songplay .tabs, body.songplay .song-setup { display: none !important; }
 body.songplay .song-playbar { display: flex; align-items: center; gap: 10px; flex: none; font-size: 14px; }
 body.songplay .song-playbar button { margin-left: auto; padding: 3px 12px; font-size: 13px; }
-body.songplay .song-paper { flex: 1; min-height: 0; margin: 0; overflow-y: auto; display: block; }
-body.songplay .song-kb { position: static; margin: 0 -8px; padding: 0; flex: none; }
-body.songplay .song-kb .keyboard { padding: 0 8px 2px; }
-body.songplay .song-kb .kb-inner { height: clamp(96px, 24vh, 170px); }
-@media (orientation: landscape) { body.songplay .song-kb .kb-inner { height: clamp(80px, 30vh, 150px); } }
+/* the song page never scrolls as a whole (only the score inside its area), so the piano stays at the bottom
+   even when the browser's address bar shows or hides */
+html:has(body.songopen), body.songopen { overflow: hidden; overscroll-behavior: none; }
+body.songopen { height: 100dvh; }
+.song-paper { overscroll-behavior: contain; }
