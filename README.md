@@ -51,7 +51,11 @@ Any static web server works:
 npx serve .            # or: python3 -m http.server 8080
 ```
 
-### Hosting on `wyse` so the phone can reach it over HTTPS
+### Docker (wyse or any server)
+
+`docker compose up -d --build` runs it in a Caddy container. See [deploy/README-docker.md](deploy/README-docker.md) for HTTPS (Tailscale, own domain, or home network with Caddy's certificate) and updating.
+
+### Hosting on `wyse` without Docker
 
 Pick one:
 

@@ -1,0 +1,23 @@
+# Note Trainer on your own server (e.g. wyse):  docker compose up -d --build
+# Settings come from a .env file next to this one (see deploy/README-docker.md).
+services:
+  note-trainer:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    image: note-trainer:latest
+    container_name: note-trainer
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+      CADDY_GLOBAL: ${CADDY_GLOBAL:-}
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - caddy_data:/data      # certificates (keep them across rebuilds)
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

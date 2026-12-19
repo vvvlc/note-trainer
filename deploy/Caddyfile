@@ -1,0 +1,30 @@
+# Note Trainer: static site served by Caddy.
+# SITE_ADDRESS decides how it is served (set in docker-compose.yml / .env):
+#   :80                  plain HTTP (LAN testing; Bluetooth needs HTTPS, see README)
+#   notes.example.com    real domain, automatic Let's Encrypt certificate (ports 80+443 reachable from the internet)
+#   wyse.lan             HTTPS with Caddy's own certificate authority (TLS_MODE=internal; install Caddy's root CA on the phone)
+{
+	admin off
+	{$CADDY_GLOBAL}
+}
+
+{$SITE_ADDRESS::80} {
+	{$TLS_DIRECTIVE}
+	root * /srv
+	encode zstd gzip
+
+	# Files that tell the app (and its offline cache) about new versions must never be cached.
+	@nocache path / /index.html /sw.js /js/version.js /manifest.webmanifest
+	header @nocache Cache-Control "no-cache"
+	header /js/* Cache-Control "public, max-age=300"
+	header /css/* Cache-Control "public, max-age=300"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	@manifest path *.webmanifest
+	header @manifest Content-Type "application/manifest+json"
+
+	file_server
+	respond /healthz "ok" 200
+}
