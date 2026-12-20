@@ -2,6 +2,10 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.17.0 — 2026-12-20
+- After a sight, ear or rhythm run with mistakes, the result offers 🔁 Retry these mistakes: a short review of just that run's missed notes (or failed rhythms), mixed with ordinary prompts; each missed note must be answered right once
+- The general Retry mistakes button is unchanged (all saved mistakes)
+
 ## 2.16.0 — 2026-12-20
 - Fixed: scrolling Settings with a finger on a slider, or a stray tap on its track, could change the value (this set Ear training in Daily practice to 0); sliders now change only when you drag them sideways
 - Settings: changes are kept only after Apply. A bar shows Apply / Discard while there are unapplied changes, and leaving Settings asks: Apply, Discard or Keep editing

@@ -55,6 +55,8 @@ export class NotesExercise {
     this.mode = opts.mode;
     this.roundsLimit = opts.rounds ?? 0;
     this.sessionId = opts.sessionId || null;
+    // review of one run's mistakes only: [{ clef, note: { letter, octave, acc } }]; each must be answered right once
+    this.only = opts.only ? new Map(opts.only.map((x) => [noteKey(x.clef, x.note), { ...x, left: 1 }])) : null;
     this.stopping = false;
     this.ended = false;
     this.prompt = null;
@@ -85,7 +87,9 @@ export class NotesExercise {
     }
     // review: weak notes mixed with ordinary notes from the normal range, so a lone mistake isn't obvious
     const by = {};
-    for (const v of Object.values(weak)) {
+    if (this.only) {
+      for (const v of this.only.values()) (by[v.clef] ||= []).push(makeNote(v.note.letter, v.note.octave, v.note.acc));
+    } else for (const v of Object.values(weak)) {
       if (v.w <= 0) continue;
       (by[v.clef] ||= []).push(makeNote(v.note.letter, v.note.octave, v.note.acc));
     }
@@ -103,6 +107,7 @@ export class NotesExercise {
   }
 
   liveWeak(g) {
+    if (this.only) return (g.weakNotes || []).filter((n) => (this.only.get(noteKey(g.clef, n))?.left || 0) > 0);
     return (g.weakNotes || []).filter((n) => (weak[noteKey(g.clef, n)]?.w || 0) > 0);
   }
 
@@ -389,11 +394,14 @@ export class NotesExercise {
 
   recordMistake(p, n, played) {
     const run = this.run;
+    (this.missed ||= []).push({ clef: p.clef, note: { letter: n.letter, octave: n.octave, acc: n.acc } });
     run.mistakes.push({
       kind: p.kind, clef: p.clef, target: noteName(n), targetMidi: n.midi,
       played: played == null ? null : midiName(played), playedMidi: played ?? null, t: Date.now(),
     });
     bumpWeak(p.clef, n, +2);
+    const o = this.only?.get(noteKey(p.clef, n));
+    if (o) o.left++;
     if (this.S.retryMistakes && !run.retry.some((r) => r.clef === p.clef && sameNote(r.note, n))) {
       run.retry.push({ clef: p.clef, note: { letter: n.letter, octave: n.octave, acc: n.acc }, due: run.rounds + 3 });
     }
@@ -419,7 +427,11 @@ export class NotesExercise {
       run.times.push(ms);
       run.streak++;
       run.bestStreak = Math.max(run.bestStreak, run.streak);
-      for (const n of p.notes) bumpWeak(p.clef, n, -1);
+      for (const n of p.notes) {
+        bumpWeak(p.clef, n, -1);
+        const o = this.only?.get(noteKey(p.clef, n));
+        if (o) o.left = Math.max(0, o.left - 1);
+      }
       this.ui.mistakesChanged?.();
     } else {
       run.streak = 0;
@@ -498,6 +510,13 @@ export class NotesExercise {
     return this.finish();
   }
 
+  /** The distinct notes missed in this run, for "Retry these mistakes" (not saved with the run). */
+  retryItems() {
+    const seen = new Map();
+    for (const p of this.missed || []) seen.set(noteKey(p.clef, p.note), p);
+    return [...seen.values()];
+  }
+
   finish() {
     if (this.ended) return this.record;
     this.ended = true;
@@ -520,6 +539,7 @@ export class NotesExercise {
       ...this.ctx.end(inEffect),
     };
     if (r.rounds > 0) addRun(this.record);
+    this.record.retryItems = this.retryItems();
     this.onEnd?.(this.record);
     return this.record;
   }

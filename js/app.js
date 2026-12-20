@@ -205,6 +205,23 @@ function showRunSummary(r) {
   }
   ui.feedback(`<div class="result"><div class="big">${pct}%</div>${detail}
     ${r.mistakes?.length ? `<div class="muted">${r.mistakes.length} mistake(s) saved for retry.</div>` : ''}</div>`);
+  // offer to retry just this run's mistakes (the general "Retry mistakes" covers all saved ones)
+  const n = r.retryItems?.length || r.retryPatterns?.length || 0;
+  if (n) {
+    const what = r.retryPatterns?.length ? (n === 1 ? 'rhythm' : 'rhythms') : (n === 1 ? 'note' : 'notes');
+    ui.actions(`<button type="button" class="primary" data-act="retryRun">🔁 Retry ${n === 1 ? `this ${what}` : `these ${n} ${what}`}</button>`, { retryRun: () => startRetryRun(r) });
+  }
+}
+
+// Review of one run's mistakes, mixed with ordinary prompts like the general review.
+function startRetryRun(rec) {
+  if (activeEx || session) return;
+  unlockAudio();
+  reloadWeak();
+  freeRun = true;
+  setRunning(true);
+  if (rec.retryPatterns?.length) launch('review-rhythm', { patterns: rec.retryPatterns }, (r) => endFree(r));
+  else launch('review-notes', { only: rec.retryItems, rounds: Math.min(30, Math.max(8, rec.retryItems.length * 4)) }, (r) => endFree(r));
 }
 
 // ---------- daily session ----------

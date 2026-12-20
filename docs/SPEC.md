@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.16 · 2026-12-20
+Version 2.17 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -747,6 +747,14 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 - **Storage:** localStorage `nt.songprog.v1`: `{ [songId]: [{ t, mode: 'step', from, to, hands, steps, wrong, slow, ms, measures: { [number]: { wrong, slow } } }] }`, at most 500 runs per song. Included in backups (`songProgress`), cleared by Reset history.
 
 **On-screen piano** (2.13.0+): shown at the bottom of the song page when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
+
+## 11f. Retry this run's mistakes (2.17.0+)
+
+- **Offer:** when a free run (sight, ear, review, rhythm; started from Practice, not the daily session) ends or is stopped with mistakes, the result shows **🔁 Retry this note / these N notes** (or rhythm/rhythms) below the score.
+- **Notes:** the distinct notes missed in that run (clef + spelling) are retried in a review run (`review-notes` with `only`). As in the general review, they are mixed with ordinary notes from the normal range, never the same missed note twice in a row and at least one every 4 prompts. Each missed note must be answered right once (missing it again adds one more); the run ends when all are cleared or after min(30, max(8, 4 × notes)) prompts. Answers still update the saved mistakes as usual.
+- **Rhythm:** the run's failed patterns are retried in a rhythm review (`patterns`), each paired with a fresh pattern.
+- The list of notes/patterns to retry is attached to the finished record in memory only (`retryItems` / `retryPatterns`); it is not stored with the run.
+- The general **Retry mistakes** button is unchanged (all saved weak notes and rhythms).
 
 ## 11e. Settings editing (2.16.0+)
 

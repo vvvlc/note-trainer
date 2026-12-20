@@ -6,8 +6,10 @@ import { RunContext } from './runlog.js';
 import { logRhythmRound } from './log.js';
 
 // Review queue: each failed pattern paired with a fresh one, in random order, never two failed ones in a row.
-function buildReviewQueue(maxWeak) {
-  const weak = loadWeakRhythms().filter((r) => r.w > 0).sort((a, b) => b.w - a.w).slice(0, maxWeak);
+// patterns: retry only these (one run's failed patterns) instead of the saved weak ones.
+function buildReviewQueue(maxWeak, patterns = null) {
+  const weak = patterns ? patterns.map((pattern) => ({ pattern }))
+    : loadWeakRhythms().filter((r) => r.w > 0).sort((a, b) => b.w - a.w).slice(0, maxWeak);
   const q = [];
   for (const r of weak.sort(() => Math.random() - 0.5)) {
     if (Math.random() < 0.5) q.push({ weak: r.pattern }, { fresh: true });
@@ -43,7 +45,7 @@ export class RhythmExercise {
     this.roundsLimit = opts.rounds ?? 0;
     this.review = !!opts.review;
     this.sessionId = opts.sessionId || null;
-    this.queue = this.review ? buildReviewQueue(opts.maxWeak || 5) : null;
+    this.queue = this.review ? buildReviewQueue(opts.maxWeak || 5, opts.patterns) : null;
     if (this.review) this.roundsLimit = 0; // the queue decides the length
     this.timers = [];
     this.raf = 0;
@@ -184,7 +186,10 @@ export class RhythmExercise {
     if (r.pass) run.correct++;
     if (c.isWeak) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
     else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
-    if (!r.pass) run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
+    if (!r.pass) {
+      run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
+      (this.failed ||= new Map()).set(patternId(c.pattern), c.pattern);
+    }
     this.ui.mistakesChanged?.();
     this.draw(r);
     this.updateScore();
@@ -263,6 +268,7 @@ export class RhythmExercise {
       ...this.ctx.end(this.settingsInEffect()),
     };
     if (r.rounds > 0) addRun(this.record);
+    this.record.retryPatterns = [...(this.failed?.values() || [])]; // for "Retry these mistakes" (not saved with the run)
     this.onEnd?.(this.record);
     return this.record;
   }
