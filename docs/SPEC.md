@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.17.2 · 2026-12-20
+Version 2.17.3 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -267,9 +267,11 @@ Mistakes are always **mixed with ordinary material**, so that a single remembere
   - For every clef that has weak notes (`treble`, `bass`, `ear`), the pool is the normal pool for that clef from the current settings, plus any weak notes outside that range.
   - Prompts use the normal settings for that exercise (notes per prompt, chord or sequence, time limit, octave rule).
   - Each prompt's anchor note is a **weak note** with probability `min(0.5, 0.2 + 0.08 × liveWeakCount)`, or forced when 3 prompts in a row had none. Otherwise it is a **filler**: a random non-weak note from the pool.
+  - Clef choice (2.17.3+): each prompt picks a clef with weight = its number of live weak notes (0.15 when it has none left), so time goes where the mistakes are. Before, the clefs were equally likely.
   - A weak note is never repeated in two consecutive prompts.
   - "Live" weak notes are those whose weight is still > 0. When none are left, the review ends early ("all fixed").
-- **Rhythms:** take up to N weak patterns (highest weight first; N = 5 from the button, 3 in the daily session). Pair each with a freshly generated pattern in random order, so two failed patterns are never adjacent. Only failed patterns change their weak weight (pass −1, fail +1). A fresh pattern failed during review is added as a new weak rhythm (+2).
+- **Rhythms:** take up to N weak patterns (highest weight first; N = 5 from the button; in the daily session 3, or 2 when there are weak notes too). Pair each with a freshly generated pattern in random order, so two failed patterns are never adjacent. Only failed patterns change their weak weight (pass −1, fail +1). A fresh pattern failed during review is added as a new weak rhythm (+2).
+- **Daily session review part** (2.17.3+): rhythms first, then notes for the rest of the time. When there are weak notes as well, the rhythm step takes at most 2 failed patterns and stops (after the round in progress) once 40 % of the part is used, so the notes, often slower ear prompts, get the larger share. Before, 3 patterns plus their fresh partners (≈ 6 rounds × 10 s) took about half of a 2-minute part.
 - Free "Retry mistakes" button: the rhythm queue first, then `min(30, max(12, 4 × weakNoteCount))` note prompts. Stop ends both steps.
 
 ### 4.4a Hidden Melody (game)
@@ -766,6 +768,7 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 ## 11g. Page layout (2.17.2+)
 
 - The page itself never scrolls (`html, body { overflow: hidden; overscroll-behavior: none }`); only `<main>` scrolls (`overscroll-behavior: contain`), so the header and the tab bar stay in place.
+- Focus mode (2.17.3+): the feedback line under the music has a fixed height (46 px), so the notation keeps its size when the line switches between text, count-in dots and "Play!". Launching an exercise clears the action buttons (no leftover "Retry this…" from the previous result).
 - The visually hidden radio inputs of segmented controls (`.seg`) are positioned inside their label (`.seg label { position: relative }`). Before, they were positioned relative to the page, below the screen in long views such as Settings, which made the whole page scrollable.
 
 ## 11a. Versioning, changelog and update notice

@@ -56,6 +56,9 @@ export class DailySession {
     if (left <= 0 && this.ex && !p.stopRequested) {
       p.stopRequested = true;
       this.ex.stopAfterCurrent();
+    } else if (p.kind === 'review-rhythm' && p.rhythmCapMs && this.ex && !p.rhythmStopRequested && this.partElapsed() >= p.rhythmCapMs) {
+      p.rhythmStopRequested = true; // rhythm's share of the review is used: notes next
+      this.ex.stopAfterCurrent();
     }
     this.app.showSessionBar({
       icon: PART_ICON[p.type], label: PART_LABEL[p.type], step: `${this.i + 1}/${this.parts.length}`,
@@ -93,12 +96,17 @@ export class DailySession {
     this.app.ui.actions('');
     let kind = p.type;
     if (p.type === 'review') {
-      // First failed rhythms (up to 3, mixed with fresh ones), then weak notes mixed with ordinary ones for the rest of the time.
+      // First failed rhythms (mixed with fresh ones), then weak notes mixed with ordinary ones for the rest of the time.
+      // Rhythm rounds are slow (~10 s), so when there are weak notes too, rhythms get at most 2 failed patterns
+      // and 40 % of the part; the notes (sight and ear) get the rest.
       if (p.subStep === 0 && weakRhythmCount() > 0) kind = 'review-rhythm';
       else if (weakNoteCount() > 0) { kind = 'review-notes'; p.subStep = 1; }
       else return this.nothingToReview();
     }
-    const opts = { sessionId: this.rec.id, rounds: 0, maxWeak: 3 };
+    const share = kind === 'review-rhythm' && weakNoteCount() > 0;
+    p.kind = kind;
+    p.rhythmCapMs = share ? p.ms * 0.4 : 0;
+    const opts = { sessionId: this.rec.id, rounds: 0, maxWeak: share ? 2 : 3 };
     p.runningSince = performance.now();
     this.ex = this.app.launch(kind, opts, (record) => this.exerciseEnded(record, kind));
   }

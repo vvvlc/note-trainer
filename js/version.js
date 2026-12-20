@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.17.2';
+self.APP_VERSION = '2.17.3';
 self.APP_CHANGELOG = [
+  {
+    version: '2.17.3', date: '2026-12-20',
+    items: [
+      "Daily practice → Retry mistakes: rhythms now get at most 2 failed patterns and 40 % of the part when there are note mistakes too, so ear and sight mistakes get more time (rhythm used to take about half)",
+      "Retry mistakes: treble, bass and ear are picked by how many unfixed mistakes each has, instead of equally",
+      "Rhythm: the notation keeps the same size through reading, count-in, playing and the result (it used to bounce)",
+      "Fixed: a \"Retry this…\" button from the previous result could stay visible during the next run",
+    ],
+  },
   {
     version: '2.17.2', date: '2026-12-20',
     items: [

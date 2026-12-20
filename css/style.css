@@ -520,3 +520,10 @@ input[type=range] { touch-action: pan-y; }
 html, body { overflow: hidden; overscroll-behavior: none; }
 main { position: relative; overscroll-behavior: contain; }
 .seg label { position: relative; }
+
+/* Focus mode: the line under the music has a fixed height, so the notation never changes size when it
+   switches between text, the count-in dots and "Play!" (it used to bounce). */
+body.running .feedback { flex: none; height: 46px; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; line-height: 1.35; }
+body.running .feedback > * { max-height: 100%; }
+body.running .feedback .count { font-size: 24px; line-height: 1; }
+body.running .feedback .go { font-size: 20px; line-height: 1; }

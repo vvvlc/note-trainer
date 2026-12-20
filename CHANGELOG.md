@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.17.3 — 2026-12-20
+- Daily practice → Retry mistakes: rhythms now get at most 2 failed patterns and 40 % of the part when there are note mistakes too, so ear and sight mistakes get more time (rhythm used to take about half)
+- Retry mistakes: treble, bass and ear are picked by how many unfixed mistakes each has, instead of equally
+- Rhythm: the notation keeps the same size through reading, count-in, playing and the result (it used to bounce)
+- Fixed: a "Retry this…" button from the previous result could stay visible during the next run
+
 ## 2.17.2 — 2026-12-20
 - Fixed: swiping at the bottom of Settings (or another long page) moved the whole page, tab bar included; now only the content scrolls and the tab bar stays at the bottom
 

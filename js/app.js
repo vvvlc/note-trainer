@@ -104,6 +104,7 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
   setupInputs(ex);
+  ui.actions(''); // no buttons left over from the previous result (e.g. "Retry this rhythm")
   ex.start();
   return ex;
 }

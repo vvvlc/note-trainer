@@ -164,7 +164,11 @@ export class NotesExercise {
       group = this.groups.find((g) => g.clef === r.clef);
       anchor = makeNote(r.note.letter, r.note.octave, r.note.acc);
     } else {
-      group = this.groups[Math.floor(Math.random() * this.groups.length)];
+      // review: clefs (treble / bass / ear) with unfixed mistakes are picked in proportion to how many they have;
+      // a clef whose mistakes are all fixed only now and then, as filler
+      group = this.mode === 'review' && this.groups.length > 1
+        ? weightedPick(this.groups, (g) => this.liveWeak(g).length || 0.15)
+        : this.groups[Math.floor(Math.random() * this.groups.length)];
       const prev = this.prompt;
       const avoid = prev && prev.clef === group.clef ? new Set(prev.notes.map((n) => n.midi)) : new Set();
       if (this.mode === 'review') anchor = this.reviewAnchor(group, avoid);
