@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.15 · 2026-12-20
+Version 2.16 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -747,6 +747,13 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 - **Storage:** localStorage `nt.songprog.v1`: `{ [songId]: [{ t, mode: 'step', from, to, hands, steps, wrong, slow, ms, measures: { [number]: { wrong, slow } } }] }`, at most 500 runs per song. Included in backups (`songProgress`), cleared by Reset history.
 
 **On-screen piano** (2.13.0+): shown at the bottom of the song page when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
+
+## 11e. Settings editing (2.16.0+)
+
+- **Apply / Discard:** a change in the Settings form takes effect in the app at once (preview), but is saved only after **Apply**. Before the first change of an editing round the settings are copied; while they differ from that copy, a sticky bar at the bottom of Settings says "Changes not applied yet" with **Discard** and **Apply**. Changing a value back hides the bar.
+- **Leaving Settings** (any tab, or anything that calls `showView`) with unapplied changes opens a dialog: **Apply** (save, then go), **Discard** (restore the copy, then go), **Keep editing** (stay; also a tap outside the dialog). Starting the latency calibration from Settings applies pending changes first. Other Settings buttons (latency reset, coach tips, player name) save as before.
+- **Sliders on touch screens:** `input[type=range]` has `touch-action: pan-y`, so a vertical finger move scrolls the page. A touch that did not move sideways at least 12 px puts the value back (no tap-to-jump), so only a deliberate sideways drag changes a slider.
+- **Daily practice card:** "total min · 🎼 6 · 🎧 4 · 🥁 3 · 🔁 2", with parts set to 0 listed as "off".
 
 ## 11a. Versioning, changelog and update notice
 

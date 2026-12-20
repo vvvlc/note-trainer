@@ -2,6 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.16.0 — 2026-12-20
+- Fixed: scrolling Settings with a finger on a slider, or a stray tap on its track, could change the value (this set Ear training in Daily practice to 0); sliders now change only when you drag them sideways
+- Settings: changes are kept only after Apply. A bar shows Apply / Discard while there are unapplied changes, and leaving Settings asks: Apply, Discard or Keep editing
+- Daily practice card shows the minutes of each part, and parts set to 0 as off
+
 ## 2.15.0 — 2026-12-20
 - Settings → Rhythm: new "Sliding bar that follows the beat" option; turn it off to read the rhythm without the moving bar (in free practice, the daily session and retries)
 - The setting is recorded with each rhythm round and in the AI export

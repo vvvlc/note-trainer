@@ -1,8 +1,16 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.15.0';
+self.APP_VERSION = '2.16.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.16.0', date: '2026-12-20',
+    items: [
+      "Fixed: scrolling Settings with a finger on a slider, or a stray tap on its track, could change the value (this set Ear training in Daily practice to 0); sliders now change only when you drag them sideways",
+      "Settings: changes are kept only after Apply. A bar shows Apply / Discard while there are unapplied changes, and leaving Settings asks: Apply, Discard or Keep editing",
+      "Daily practice card shows the minutes of each part, and parts set to 0 as off",
+    ],
+  },
   {
     version: '2.15.0', date: '2026-12-20',
     items: [

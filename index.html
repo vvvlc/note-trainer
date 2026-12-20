@@ -336,6 +336,11 @@
           <p class="hint" id="aiStatus" aria-live="polite">Preparing…</p>
           <button type="button" id="aiExportBtn" class="primary" disabled>Export for AI analysis</button>
         </fieldset>
+        <div id="settingsPending" class="settings-pending" hidden>
+          <span>Changes not applied yet</span>
+          <button type="button" id="settingsDiscard" class="small ghost">Discard</button>
+          <button type="button" id="settingsApply" class="small primary">Apply</button>
+        </div>
       </form>
     </section>
 
@@ -397,6 +402,17 @@
   </nav>
 
   <div id="toast" class="toast" hidden></div>
+  <div id="settingsDlg" class="dlg-backdrop" hidden>
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="settingsDlgTitle">
+      <h3 id="settingsDlgTitle">Apply your changes?</h3>
+      <p class="muted">You changed settings and haven't applied them.</p>
+      <div class="dlg-btns">
+        <button type="button" data-dlg="stay" class="small ghost">Keep editing</button>
+        <button type="button" data-dlg="discard" class="small">Discard</button>
+        <button type="button" data-dlg="apply" class="small primary">Apply</button>
+      </div>
+    </div>
+  </div>
   <script>
     // If the app does not start (e.g. a half-loaded update), offer a clean reload instead of a dead page.
     (function () {

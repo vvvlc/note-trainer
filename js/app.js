@@ -244,12 +244,43 @@ function showDailySummary(rec) {
   ui.feedback(rows ? `<table class="summary"><tbody>${rows}</tbody></table>` : '');
 }
 
+// ---------- sliders: change only on a deliberate sideways drag ----------
+// On a phone, scrolling the page with a finger on a slider (or a stray tap on its track) used to change the
+// value, e.g. a daily part silently set to 0. Vertical moves now scroll the page (touch-action: pan-y), and
+// a touch that did not drag sideways puts the value back.
+{
+  let touch = null;
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target;
+    if (e.pointerType !== 'touch' || !(el instanceof HTMLInputElement) || el.type !== 'range') return;
+    touch = { el, value: el.value, x: e.clientX, y: e.clientY, dx: 0 };
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (touch && e.pointerType === 'touch') touch.dx = Math.max(touch.dx, Math.abs(e.clientX - touch.x));
+  }, true);
+  const settle = (e) => {
+    if (!touch || e.pointerType !== 'touch') return;
+    const t = touch;
+    touch = null;
+    if (t.dx < 12 && t.el.value !== t.value) {
+      t.el.value = t.value;
+      t.el.dispatchEvent(new Event('input', { bubbles: true }));
+      t.el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+  document.addEventListener('pointerup', settle, true);
+  document.addEventListener('pointercancel', settle, true);
+}
+
 // ---------- home ----------
 function renderHome() {
   const D = S.daily;
   const total = D.sight + D.ear + D.rhythm + D.review;
-  const parts = ['sight', 'ear', 'rhythm', 'review'].filter((k) => D[k] > 0).map((k) => PART_ICON[k]).join(' ');
-  $('#dailySub').textContent = `${total} min · ${parts}`;
+  // minutes per part; a part set to 0 is shown as off, so a skipped part is easy to spot
+  const keys = ['sight', 'ear', 'rhythm', 'review'];
+  const on = keys.filter((k) => D[k] > 0).map((k) => `${PART_ICON[k]} ${D[k]}`);
+  const off = keys.filter((k) => !(D[k] > 0)).map((k) => `${PART_ICON[k]} off`);
+  $('#dailySub').textContent = [`${total} min`, ...on, ...off].join(' · ');
   const daily = loadDaily();
   const streak = dailyStreak(daily);
   $('#dailyStatus').innerHTML = doneToday(daily)
@@ -404,6 +435,7 @@ form.addEventListener('input', (e) => {
   if (!el.name) return;
   let v = el.type === 'checkbox' ? el.checked : el.value;
   if (typeof v === 'string' && v !== '' && !isNaN(v)) v = Number(v);
+  if (!settingsPending()) settingsBefore = JSON.parse(JSON.stringify(S)); // first change of an editing round
   setPath(S, el.name, v);
   // keep octave ranges ordered
   for (const g of ['treble', 'bass', 'ear']) {
@@ -413,15 +445,62 @@ form.addEventListener('input', (e) => {
       form[`${g}.hi`].value = S[g].hi;
     }
   }
-  saveSettings(S);
+  markSettingsPending();
+  settingsEffects();
+});
+
+// Changes in the Settings form are previewed but only kept after Apply (bar at the bottom of Settings, or the
+// question when leaving Settings). Discard puts back the settings from before the first change.
+let settingsBefore = null;
+function settingsEffects() {
   refreshSettingsUi();
   updateWakeLock();
   if (!activeEx) { setupInputs(null); defaultKeyboard(); }
   renderHome();
-});
+}
+// pending while the settings differ from before the first change (a change undone by hand is not pending)
+function markSettingsPending() {
+  $('#settingsPending').hidden = JSON.stringify(S) === JSON.stringify(settingsBefore);
+}
+const settingsPending = () => settingsBefore !== null && !$('#settingsPending').hidden;
+function applySettings() {
+  if (!settingsPending()) return;
+  saveSettings(S);
+  settingsBefore = null;
+  $('#settingsPending').hidden = true;
+  toast('Settings applied', 1800);
+}
+function discardSettings() {
+  if (!settingsPending()) return;
+  for (const k of Object.keys(settingsBefore)) S[k] = settingsBefore[k];
+  settingsBefore = null;
+  $('#settingsPending').hidden = true;
+  settingsToForm();
+  settingsEffects();
+  toast('Changes discarded', 1800);
+}
+$('#settingsApply').addEventListener('click', applySettings);
+$('#settingsDiscard').addEventListener('click', discardSettings);
+
+/** Ask what to do with unapplied changes; resolves 'apply' | 'discard' | 'stay'. */
+function askApplySettings() {
+  return new Promise((resolve) => {
+    const dlg = $('#settingsDlg');
+    dlg.hidden = false;
+    dlg.onclick = (e) => {
+      const b = e.target.closest('[data-dlg]');
+      if (!b && e.target !== dlg) return;
+      dlg.hidden = true;
+      dlg.onclick = null;
+      resolve(b ? b.dataset.dlg : 'stay');
+    };
+    $('#settingsDlg [data-dlg=apply]').focus();
+  });
+}
 
 $('#calibrateBtn').addEventListener('click', () => {
   if (activeEx || session) return toast('Stop the current exercise first');
+  applySettings();
   showView('practice');
   unlockAudio();
   freeRun = true;
@@ -659,7 +738,17 @@ $('#periodSeg').addEventListener('change', renderStats);
 $('#skillSeg').addEventListener('change', renderStats);
 
 // ---------- navigation ----------
+let currentView = 'practice';
 function showView(name) {
+  if (currentView === 'settings' && name !== 'settings' && settingsPending()) {
+    askApplySettings().then((choice) => {
+      if (choice === 'stay') return;
+      if (choice === 'apply') applySettings(); else discardSettings();
+      showView(name);
+    });
+    return;
+  }
+  currentView = name;
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => (v.hidden = v.id !== `view-${name}`));
   if (name === 'stats') renderStats();
