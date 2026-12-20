@@ -55,8 +55,9 @@ export class NotesExercise {
     this.mode = opts.mode;
     this.roundsLimit = opts.rounds ?? 0;
     this.sessionId = opts.sessionId || null;
-    // review of one run's mistakes only: [{ clef, note: { letter, octave, acc } }]; each must be answered right once
-    this.only = opts.only ? new Map(opts.only.map((x) => [noteKey(x.clef, x.note), { ...x, left: 1 }])) : null;
+    // review of one run's mistakes only: [{ clef, note: { letter, octave, acc } }]; each must be answered right
+    // twice (never twice in a row, and the run opens with an ordinary note), so even one mistake isn't trivial
+    this.only = opts.only ? new Map(opts.only.map((x) => [noteKey(x.clef, x.note), { ...x, left: 2 }])) : null;
     this.stopping = false;
     this.ended = false;
     this.prompt = null;
@@ -117,7 +118,8 @@ export class NotesExercise {
     const live = this.liveWeak(group).filter((n) => !avoid.has(n.midi) && !(this.lastWeak && sameNote(n, this.lastWeak) && this.sinceWeak === 0));
     this.sinceWeak = (this.sinceWeak ?? 0) + 1;
     const forceWeak = this.sinceWeak >= 4; // at least one weak note every 4 prompts
-    if (live.length && (forceWeak || Math.random() < this.weakShare())) {
+    const opening = this.only && this.run.rounds === 0;
+    if (live.length && !opening && (forceWeak || Math.random() < this.weakShare())) {
       const anchor = weightedPick(live, (n) => this.weightOf(group.clef, n));
       this.lastWeak = anchor;
       this.sinceWeak = 0;

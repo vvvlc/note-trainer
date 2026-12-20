@@ -221,7 +221,7 @@ function startRetryRun(rec) {
   freeRun = true;
   setRunning(true);
   if (rec.retryPatterns?.length) launch('review-rhythm', { patterns: rec.retryPatterns }, (r) => endFree(r));
-  else launch('review-notes', { only: rec.retryItems, rounds: Math.min(30, Math.max(8, rec.retryItems.length * 4)) }, (r) => endFree(r));
+  else launch('review-notes', { only: rec.retryItems, rounds: Math.min(60, 4 + rec.retryItems.length * 8) }, (r) => endFree(r));
 }
 
 // ---------- daily session ----------

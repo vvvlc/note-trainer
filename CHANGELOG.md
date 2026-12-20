@@ -2,8 +2,11 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.17.1 — 2026-12-20
+- Retry these mistakes: starts with an ordinary note, and each missed note comes back twice with other notes in between, so even a single mistake is a real test
+
 ## 2.17.0 — 2026-12-20
-- After a sight, ear or rhythm run with mistakes, the result offers 🔁 Retry these mistakes: a short review of just that run's missed notes (or failed rhythms), mixed with ordinary prompts; each missed note must be answered right once
+- After a sight, ear or rhythm run with mistakes, the result offers 🔁 Retry these mistakes: a short review of just that run's missed notes (or failed rhythms), mixed with ordinary prompts; it starts with an ordinary note and each missed note must be answered right twice
 - The general Retry mistakes button is unchanged (all saved mistakes)
 
 ## 2.16.0 — 2026-12-20

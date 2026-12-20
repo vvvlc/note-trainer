@@ -1,12 +1,18 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.17.0';
+self.APP_VERSION = '2.17.1';
 self.APP_CHANGELOG = [
+  {
+    version: '2.17.1', date: '2026-12-20',
+    items: [
+      "Retry these mistakes: starts with an ordinary note, and each missed note comes back twice with other notes in between, so even a single mistake is a real test",
+    ],
+  },
   {
     version: '2.17.0', date: '2026-12-20',
     items: [
-      "After a sight, ear or rhythm run with mistakes, the result offers 🔁 Retry these mistakes: a short review of just that run's missed notes (or failed rhythms), mixed with ordinary prompts; each missed note must be answered right once",
+      "After a sight, ear or rhythm run with mistakes, the result offers 🔁 Retry these mistakes: a short review of just that run's missed notes (or failed rhythms), mixed with ordinary prompts; it starts with an ordinary note and each missed note must be answered right twice",
       "The general Retry mistakes button is unchanged (all saved mistakes)",
     ],
   },
