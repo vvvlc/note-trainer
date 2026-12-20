@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.14.0 — 2026-12-20
+- Songs: 🎹 Step practice: the cursor waits on each note or chord of the chosen hands until you play it (on the piano or the on-screen keys), with no time pressure
+- A wrong note is counted, flashes, and the keys to play light up; a note or chord that takes longer than 3 s counts as a hesitation
+- At the end: wrong notes, hesitations and the measures to work on (also marked red on the measure picker), compared with your last run of the same passage; ↻ Again to repeat
+- Step results are saved per song and included in backups (Reset history clears them)
+
 ## 2.13.1 — 2026-12-19
 - Songs: the song page fills the screen: the score in the middle, drawn so a whole line of music fits, and the on-screen piano always at the bottom (it no longer covers the score)
 - Songs: hands, tempo, band and the song file moved behind ⚙; on a landscape phone the app header and tabs are hidden on the song page (‹ goes back) and the title, measures, ⚙ and ▶ Listen share one row

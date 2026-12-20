@@ -474,8 +474,10 @@ body.songopen #view-songs, body.songopen #songView { flex: 1; min-height: 0; dis
   .song-titles h2 { font-size: 15px; }
   #songMeasures { flex: 1; min-width: 120px; order: 1; }
   #songOpts { order: 2; }
+  #songStep { order: 3; }
   #songListen { order: 3; }
-  .song-options { order: 4; flex-basis: 100%; max-height: 55vh; }
+  .song-result { order: 4; flex-basis: 100%; }
+  .song-options { order: 5; flex-basis: 100%; max-height: 55vh; }
   #songBandNames { display: none; }
   .song-kb .kb-inner { height: clamp(80px, 30vh, 150px); }
 }
@@ -490,3 +492,11 @@ body.songplay .song-playbar button { margin-left: auto; padding: 3px 12px; font-
 html:has(body.songopen), body.songopen { overflow: hidden; overscroll-behavior: none; }
 body.songopen { height: 100dvh; }
 .song-paper { overscroll-behavior: contain; }
+
+/* step practice result */
+.song-result { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; margin: 6px 0 2px; display: grid; gap: 4px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.song-result-head { display: flex; align-items: center; justify-content: space-between; }
+.song-result-head button { padding: 2px 8px; }
+.song-result .btn-row { margin: 0; }
+.mbox.trouble { box-shadow: inset 0 -4px 0 var(--bad); }
+#songPaper.flash-bad { animation: flashBad .8s; }

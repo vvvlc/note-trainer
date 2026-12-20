@@ -4,6 +4,8 @@ import { importSongFiles, summarize } from './song-import.js';
 import { rowsOf, serializeSong } from './song-format.js';
 import { playNote, audio, stopAll } from './audio.js';
 import { VirtualKeyboard } from './keyboard.js';
+import { loadSongProgress, saveSongProgress } from './store.js';
+import { midiName } from './music.js';
 
 const $ = (s) => document.querySelector(s);
 const OSMD_SRC = 'vendor/opensheetmusicdisplay-2.3.1.min.js';
@@ -230,7 +232,7 @@ export function initSongs(deps) {
     lastSize = [w, h];
     clearTimeout(resizeTimer);
     // also while playing (screen rotated): redraw for the new size, then put the cursor back on the music
-    resizeTimer = setTimeout(async () => { await renderScore(); playing?.resync?.(); }, 250);
+    resizeTimer = setTimeout(async () => { await renderScore(); playing?.resync?.(); stepping?.resync?.(); }, 250);
   }).observe($('#songPaper'));
 
   // ⚙ options (hands, tempo, band, file): folded away by default to leave room for the score
@@ -281,6 +283,7 @@ export function initSongs(deps) {
   // ---------- on-screen piano at the bottom (no piano connected) ----------
   const kb = new VirtualKeyboard($('#songKeyboard'), (m) => {
     if (deps.soundsOnPiano()) { midi.sendRaw([0x90, m, 80]); midi.sendRaw([0x80, m, 0], performance.now() + 500); } else playNote(m, 0, 1.0, 0.3);
+    stepNote(m, 'onscreen-key');
   });
   const kbVisible = () => !midi.connected || deps.S.alwaysKeyboard;
   function updateKeyboard() {
@@ -298,8 +301,11 @@ export function initSongs(deps) {
     for (const m of litKeys) if (!set.has(m)) kb.keys.get(m)?.classList.remove('play');
     for (const m of set) if (!litKeys.has(m)) kb.keys.get(m)?.classList.add('play');
     litKeys = set;
-    if (!set.size || $('#songKbWrap').hidden) return;
-    // keep the sounding keys in view
+    if (set.size) revealKeys(set);
+  }
+  // scroll the on-screen piano so these keys are in view
+  function revealKeys(set) {
+    if ($('#songKbWrap').hidden) return;
     const el = kb.el, keys = [...set].map((m) => kb.keys.get(m)).filter(Boolean);
     if (!keys.length) return;
     const l = Math.min(...keys.map((k) => k.offsetLeft)), r = Math.max(...keys.map((k) => k.offsetLeft + k.offsetWidth));
@@ -410,6 +416,7 @@ export function initSongs(deps) {
   }
 
   function stopListen() {
+    if (stepping) { stepping = null; leavePlayLayout(); return; }
     if (!playing) {
       if (document.body.classList.contains('songplay')) { startToken++; leavePlayLayout(); } // stopped while preparing
       return;
@@ -429,12 +436,172 @@ export function initSongs(deps) {
   }
   function leavePlayLayout() {
     $('#songListen').textContent = '▶ Listen';
-    document.body.classList.remove('songplay');
+    document.body.classList.remove('songplay', 'songstep');
+    kb.clearMarks();
+    markPlaying(-1);
     osmd?.cursor?.hide();
     measureHi.hidden = true;
     lightKeys(new Set());
     if (song) renderScore(); // back to the normal size
   }
+
+  // ---------- step mode: the cursor waits for each note or chord of the chosen hands ----------
+  const SLOW_MS = 3000; // a step that takes longer than this counts as a hesitation
+  let stepping = null;
+
+  /** Steps of the selected measures: the struck score notes (tie continuations excluded) grouped by onset. */
+  function buildSteps(q0, q1) {
+    const want = (h) => ui.hands === 'both' || h === ui.hands;
+    const by = new Map();
+    for (const n of song._notes) {
+      if (!n.sounding || n.midi == null || n.startQ < q0 - 1e-6 || n.startQ >= q1 - 1e-6 || !want(n.staff === 1 ? 'right' : 'left')) continue;
+      const k = Math.round(n.startQ * 192);
+      if (!by.has(k)) by.set(k, { q: n.startQ, measure: n.measure, midis: new Set() });
+      by.get(k).midis.add(n.midi);
+    }
+    return [...by.values()].sort((x, y) => x.q - y.q);
+  }
+
+  async function startStep() {
+    stopListen();
+    const token = ++startToken;
+    document.body.classList.add('songplay', 'songstep');
+    $('#songResult').hidden = true;
+    $('#songPaper').scrollTop = 0;
+    await new Promise(requestAnimationFrame);
+    await renderScore();
+    if (token !== startToken || !document.body.classList.contains('songplay')) return;
+    const [q0, q1] = rangeQ();
+    const steps = buildSteps(q0, q1);
+    if (!steps.length) { leavePlayLayout(); deps.toast('No notes for this hand in these measures', 4000); return; }
+    const a = Math.min(ui.from, ui.to), b = Math.max(ui.from, ui.to);
+    // cursor positions (quarters) of the drawn measures, walked once
+    const cq = [];
+    const c0 = osmd?.cursor;
+    if (c0) {
+      c0.reset();
+      while (!c0.Iterator.EndReached && c0.Iterator.CurrentMeasureIndex < b && cq.length < 5000) { cq.push(c0.Iterator.currentTimeStamp.RealValue * 4); c0.next(); }
+      c0.reset(); c0.hide();
+    }
+    stepping = {
+      steps, i: 0, got: new Set(), wrong: 0, slow: 0, wrongHere: 0, started: performance.now(), readyAt: 0, doneAt: 0,
+      per: new Map(), a, b, hands: ui.hands, cq, cstep: -1, wrongNotes: [],
+    };
+    stepping.resync = () => { if (!stepping) return; stepping.cstep = -1; showStep(false); };
+    showStep(true);
+  }
+
+  function syncCursor(q) {
+    const st = stepping, cur = osmd?.cursor;
+    if (!cur || !st.cq.length) return;
+    if (st.cstep < 0) { cur.reset(); cur.show(); st.cstep = 0; }
+    while (st.cstep + 1 < st.cq.length && st.cq[st.cstep + 1] <= q + 1e-6) { cur.next(); st.cstep++; }
+  }
+
+  function perMeasure(m) {
+    const p = stepping.per.get(m) || { wrong: 0, slow: 0, steps: 0 };
+    stepping.per.set(m, p);
+    return p;
+  }
+
+  function showStep(fresh) {
+    const st = stepping, step = st.steps[st.i];
+    syncCursor(step.q);
+    markPlaying(step.measure);
+    highlightMeasure(step.measure);
+    kb.clearMarks();
+    for (const m of st.got) kb.mark(m, 'good');
+    if (st.wrongHere) showHint(); else { lightKeys(new Set()); revealKeys(step.midis); }
+    $('#songPlayTempo').textContent = `${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
+    if (fresh) st.readyAt = performance.now();
+  }
+
+  // after a wrong note: light the keys to play (and scroll them into view)
+  function showHint() {
+    const step = stepping.steps[stepping.i];
+    for (const m of step.midis) if (!stepping.got.has(m)) kb.mark(m, 'hint');
+    lightKeys(new Set([...step.midis].filter((m) => !stepping.got.has(m))));
+  }
+
+  function stepNote(m) {
+    const st = stepping;
+    if (!st || st.i >= st.steps.length || !st.readyAt) return;
+    const now = performance.now();
+    const step = st.steps[st.i];
+    if (step.midis.has(m)) {
+      if (st.got.has(m)) return;
+      st.got.add(m);
+      kb.mark(m, 'good');
+      if (st.got.size < step.midis.size) return;
+      // step complete
+      const p = perMeasure(step.measure);
+      p.steps++;
+      if (now - st.readyAt > SLOW_MS) { st.slow++; p.slow++; }
+      st.prev = step.midis; st.doneAt = now;
+      st.i++; st.got = new Set(); st.wrongHere = 0;
+      if (st.i >= st.steps.length) { finishStep(); return; }
+      showStep(true);
+      return;
+    }
+    // a late note of the chord just finished (rolled chord) is not a mistake
+    if (st.prev?.has(m) && now - st.doneAt < 300) return;
+    st.wrong++; st.wrongHere++;
+    perMeasure(step.measure).wrong++;
+    st.wrongNotes.push({ measure: step.measure, played: m, expected: [...step.midis] });
+    kb.mark(m, 'bad');
+    setTimeout(() => kb.keys.get(m)?.classList.remove('bad'), 500);
+    const paper = $('#songPaper');
+    paper.classList.remove('flash-bad'); void paper.offsetWidth; paper.classList.add('flash-bad');
+    showHint();
+    $('#songPlayTempo').textContent = `${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
+  }
+
+  function finishStep() {
+    const st = stepping;
+    stepping = null;
+    const num = (i) => song._measures[i - 1]?.number ?? String(i);
+    const per = {};
+    for (const [m, p] of st.per) if (p.wrong || p.slow) per[num(m)] = { wrong: p.wrong, slow: p.slow };
+    const run = {
+      t: Date.now(), mode: 'step', from: num(st.a), to: num(st.b), hands: st.hands, steps: st.steps.length,
+      wrong: st.wrong, slow: st.slow, ms: Math.round(performance.now() - st.started), measures: per,
+    };
+    const prog = loadSongProgress();
+    const list = (prog[song.id] ||= []);
+    list.push(run);
+    if (list.length > 500) list.splice(0, list.length - 500);
+    saveSongProgress(prog);
+    leavePlayLayout();
+    showResult(run, list);
+  }
+
+  const HANDS = { right: 'right hand', left: 'left hand', both: 'both hands' };
+  function showResult(run, list) {
+    const same = list.filter((r) => r.mode === 'step' && r.from === run.from && r.to === run.to && r.hands === run.hands);
+    const trouble = Object.entries(run.measures).sort((x, y) => (y[1].wrong * 2 + y[1].slow) - (x[1].wrong * 2 + x[1].slow));
+    const clean = !run.wrong && !run.slow;
+    const prev = same.length > 1 ? same[same.length - 2] : null;
+    const trend = prev ? ` · last time ✗ ${prev.wrong}, slow ${prev.slow}` : '';
+    $('#songResult').innerHTML = `<div class="song-result-head"><b>${clean ? '✓ Clean run!' : 'Step practice done'}</b>
+      <button type="button" class="small ghost" data-res="close" aria-label="Close">✕</button></div>
+      <div class="small-text">Measures ${esc(run.from)}–${esc(run.to)}, ${HANDS[run.hands]} · ${run.steps} notes/chords in ${Math.round(run.ms / 1000)} s ·
+        <b class="${run.wrong ? 'bad' : 'ok'}">✗ ${run.wrong} wrong</b> · <b class="${run.slow ? 'bad' : 'ok'}">${run.slow} hesitations</b>${trend} · run ${same.length}</div>
+      ${trouble.length ? `<div class="small-text">Work on: ${trouble.slice(0, 6).map(([m, p]) => `m. ${esc(m)} (${[p.wrong ? `✗${p.wrong}` : '', p.slow ? `slow ${p.slow}` : ''].filter(Boolean).join(', ')})`).join(' · ')}</div>` : ''}
+      <div class="btn-row"><button type="button" class="small primary" data-res="again">↻ Again</button></div>`;
+    $('#songResult').hidden = false;
+    // mark the measures that need work on the picker
+    const bad = new Set(trouble.map(([m]) => m));
+    document.querySelectorAll('#songMeasures .mbox').forEach((el) => el.classList.toggle('trouble', bad.has(el.textContent)));
+  }
+  $('#songResult').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-res]');
+    if (!b) return;
+    if (b.dataset.res === 'again') startStep();
+    $('#songResult').hidden = true;
+  });
+
+  midi.addEventListener('note', (e) => { if (e.detail.source !== 'onscreen-key') stepNote(e.detail.midi); });
+  $('#songStep').addEventListener('click', () => (stepping ? stopListen() : startStep()));
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
   $('#songPlayStop').addEventListener('click', stopListen);

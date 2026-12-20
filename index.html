@@ -139,8 +139,10 @@
             <button type="button" id="songBack" class="small ghost" aria-label="Back to songs">‹</button>
             <div class="song-titles"><h2 id="songTitle"></h2><span class="small-text"><b id="songRange"></b> <span id="songMeta" class="muted"></span></span></div>
             <button type="button" id="songOpts" class="small ghost" aria-expanded="false" aria-controls="songOptions" title="Hands, tempo, band">⚙</button>
-            <button type="button" id="songListen" class="small primary">▶ Listen</button>
+            <button type="button" id="songStep" class="small primary" title="Step practice: the cursor waits for each note or chord">🎹 Step</button>
+            <button type="button" id="songListen" class="small">▶ Listen</button>
           </div>
+          <div id="songResult" class="song-result" hidden></div>
           <div id="songMeasures" class="mstrip" aria-label="Measures: tap the first, then the last"></div>
           <div id="songOptions" class="song-options" hidden>
             <div class="song-controls">

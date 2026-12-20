@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.13 · 2026-12-19
+Version 2.14 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -683,7 +683,7 @@ A separate **🎙 Record** tab, between Practice and Settings in the tab bar. It
 - `stats`
 - tables `notes`, `controls` and `events`, each as `{columns, rows}`, one row per line.
 
-## 11d. Songs (2.12.0+, phase 2 of 5)
+## 11d. Songs (2.12.0+, phase 3 of 5)
 
 A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It is separate from the drills, the daily practice and the Coach.
 
@@ -732,6 +732,17 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
   - The OSMD cursor marks the current note: its steps (timestamps × 4 = quarters) are listed once at the start, then it steps forward as the music reaches each one.
   - The sounding notes light up on the on-screen piano, which scrolls to keep them in view.
 - **Stop:** clears the timers and sends sustain-off and all-notes-off, including on the band channels.
+
+**🎹 Step practice** (2.14.0+, phase 3):
+- **Steps:** the struck score notes (`sounding`; tie continuations excluded) of the selected measures and chosen hands (staff 1 = right, 2 = left), grouped by onset (1/192 quarter). Each step is the set of pitches starting together.
+- **Layout:** the play layout (`body.songplay songstep`); the bar shows "step / total · ✗ wrong" and ■ Stop. The score is drawn to fit as for Listen.
+- **Position:** the OSMD cursor moves to the step's onset (steps where only the other hand plays are skipped), the measure is highlighted on the score and outlined on the picker, and the on-screen piano scrolls to the step's keys without marking them.
+- **Input:** piano notes (MIDI/Bluetooth note-on) and on-screen key taps. Each required pitch turns green once played; repeats are ignored; when all pitches of the step are played, the next step starts. Order within a chord does not matter.
+- **Wrong note:** a pitch not in the step counts as wrong (for the step's measure), flashes red on the key and the paper, and the remaining keys of the step light up (hint) until the step is done. A note of the step just completed, within 300 ms, is ignored (rolled chord).
+- **Hesitation:** a step that takes longer than 3 s from when it was shown counts as slow, for its measure.
+- **Stop** leaves without saving. **Rotation** redraws and the cursor/highlight are put back on the current step.
+- **Result** (after the last step): a card on the song page with measures, hands, number of steps, time, wrong notes, hesitations, the comparison with the previous run of the same passage and hands, the run count, and "Work on:" the measures with mistakes (wrong × 2 + slow, top 6). Those measures get a red underline on the picker. **↻ Again** repeats; ✕ closes.
+- **Storage:** localStorage `nt.songprog.v1`: `{ [songId]: [{ t, mode: 'step', from, to, hands, steps, wrong, slow, ms, measures: { [number]: { wrong, slow } } }] }`, at most 500 runs per song. Included in backups (`songProgress`), cleared by Reset history.
 
 **On-screen piano** (2.13.0+): shown at the bottom of the song page when no piano is connected, or when "Always show on-screen keyboard" is on. It spans whole octaves around the notes of the selected measures and hands, is rebuilt when they change, and hides when a piano connects. Tapping a key plays it (on the piano if app sounds go there, otherwise on the phone).
 

@@ -7,6 +7,7 @@ const K_WEAK = 'nt.weak.v1';
 const K_WEAK_RHYTHM = 'nt.weakRhythm.v1';
 const K_DAILY = 'nt.daily.v1';
 const K_GAMES = 'nt.games.v1';
+const K_SONGPROG = 'nt.songprog.v1';
 
 export const DEFAULTS = {
   // sight reading
@@ -99,12 +100,16 @@ export function saveDailyRecord(rec) {
 export const loadGames = () => read(K_GAMES, {});
 export const saveGames = (g) => write(K_GAMES, g);
 
+// Song practice results: { [songId]: [{ t, mode: 'step', from, to, hands, steps, wrong, slow, ms, measures: { [number]: { wrong, slow } } }] }
+export const loadSongProgress = () => read(K_SONGPROG, {});
+export const saveSongProgress = (p) => { write(K_SONGPROG, p); bumpDataVersion(); };
+
 // Backup v3: everything, including the answer log and rhythm rounds from IndexedDB.
 export async function exportAll() {
   const log = await dumpLog();
   return {
     app: 'note-trainer', version: 3, exported: new Date().toISOString(),
-    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(),
+    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(), songProgress: loadSongProgress(),
     attempts: log.attempts, rhythmRounds: log.rhythmRounds,
     songs: await listSongs(),
   };
@@ -119,6 +124,7 @@ export async function importAll(data) {
   if (Array.isArray(data.weakRhythms)) write(K_WEAK_RHYTHM, data.weakRhythms);
   if (Array.isArray(data.daily)) write(K_DAILY, data.daily);
   if (data.games) write(K_GAMES, data.games);
+  if (data.songProgress) write(K_SONGPROG, data.songProgress);
   await replaceLog({ attempts: data.attempts || [], rhythmRounds: data.rhythmRounds || [] });
   if (Array.isArray(data.songs)) await replaceSongs(data.songs);
   bumpDataVersion();
@@ -131,5 +137,6 @@ export async function resetHistory() {
   write(K_WEAK_RHYTHM, []);
   write(K_DAILY, []);
   write(K_GAMES, {});
+  write(K_SONGPROG, {});
   bumpDataVersion();
 }

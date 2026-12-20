@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.13.1';
+self.APP_VERSION = '2.14.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.14.0', date: '2026-12-20',
+    items: [
+      "Songs: 🎹 Step practice: the cursor waits on each note or chord of the chosen hands until you play it (on the piano or the on-screen keys), with no time pressure",
+      "A wrong note is counted, flashes, and the keys to play light up; a note or chord that takes longer than 3 s counts as a hesitation",
+      "At the end: wrong notes, hesitations and the measures to work on (also marked red on the measure picker), compared with your last run of the same passage; ↻ Again to repeat",
+      "Step results are saved per song and included in backups (Reset history clears them)",
+    ],
+  },
   {
     version: '2.13.1', date: '2026-12-19',
     items: [
