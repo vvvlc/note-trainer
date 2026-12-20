@@ -23,7 +23,7 @@ export const DEFAULTS = {
   // ear training
   ear: { timeLimit: 10, lo: 4, hi: 4, accidentals: false, notesCount: 1, multiMode: 'sequence', strictOctave: true, reference: false },
   // rhythm
-  rhythm: { bpm: 70, level: 1, beats: 4, measures: 1, demo: true, metronome: true, latency: 0, latencyPiano: 0, clickSound: 'piano' },
+  rhythm: { bpm: 70, level: 1, beats: 4, measures: 1, demo: true, metronome: true, cursor: true, latency: 0, latencyPiano: 0, clickSound: 'piano' },
   // Hidden Melody game
   game: { timeLimit: 0 }, // seconds per note, 0 = no limit
   // daily session (minutes per part)

@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.14 · 2026-12-20
+Version 2.15 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -232,6 +232,7 @@ From top to bottom:
 2. If "Play the rhythm once before I play" is on, play it with a wood-block tick (and quiet clicks), showing "🎧 Listen…" and the moving cursor, then pause for one beat.
 3. Count-in: one measure of clicks, accented on beat 1. The feedback shows ●○○○ → ●●○○ ….
 4. Play: shows "Play!" and the cursor; metronome clicks continue if enabled.
+   - The cursor (the sliding bar, in the demo and while playing) can be turned off with `rhythm.cursor` (2.15.0+); the notation then stays still.
 5. Score at pattern end + 0.6 beat.
 
 **Input**
@@ -447,6 +448,7 @@ Action buttons change the settings, save them, refresh the Settings form and dis
 | `rhythm.measures` | 1 | 1, 2 |
 | `rhythm.demo` | true | play the pattern first |
 | `rhythm.metronome` | true | clicks while playing |
+| `rhythm.cursor` | true | sliding bar that follows the beat on the notation (2.15.0+) |
 | `rhythm.latency` | 0 | ms, set by calibration (sounds from the phone) |
 | `rhythm.latencyPiano` | 0 | ms, set by calibration (sounds from the piano) |
 | `rhythm.clickSound` | piano | piano (high notes), drums (GM channel 10) |
@@ -567,7 +569,7 @@ Every row has `promptId` ("runId-promptSeq"), `noteIndex`, `notesInPrompt` and `
 - **Also stored:** `promptReadyMs` and `eventMs` (offsets from the run start), `keyIndex`, the time limit, `strictOctave`, the ear `referenceMidi` and `replayCount`, and `weakWeightBefore`.
 
 **Rhythm rounds** record all times as ms from the round start on one clock:
-- **Round settings:** pattern id and object, retry flag, bpm / beats / measures / level, demo, metronome, which latency applied (`latency` or `latencyPiano`) and its value, whether sounds were on the piano.
+- **Round settings:** pattern id and object, retry flag, bpm / beats / measures / level, demo, metronome, sliding bar (`slidingBar`), which latency applied (`latency` or `latencyPiano`) and its value, whether sounds were on the piano.
 - **Timing windows and events:** `goodWindowMs` / `okWindowMs`, count-in start, play start, scoring time.
 - **Results:** score, pass, good / ok / miss / extra, mean and mean-absolute error.
 - **Expected onsets:** time, matched tap, grade and offset.
@@ -587,7 +589,7 @@ The scorer (`evaluate`) reports which tap matched each onset. Its scoring is unc
   - **Sight reading:** clef setting, clefs actually used and their octave ranges, accidentals, notes per prompt, mode, time limit, octave rule, names, mistake options.
   - **Ear training:** its own settings.
   - **Review:** `{sight, ear, weakNotesAtStart}`, with null for a kind it did not ask.
-  - **Rhythm:** tempo, level, metre, demo, metronome, click sound, the latency in use, and whether sounds came from the piano.
+  - **Rhythm:** tempo, level, metre, demo, metronome, sliding bar, click sound, the latency in use, and whether sounds came from the piano.
   - **Hidden Melody:** clef, time per note, song, level, octave shift.
 
   Review runs also store this object as `settings`, fixing the older bug where it held the sight-reading settings.

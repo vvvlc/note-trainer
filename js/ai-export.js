@@ -140,6 +140,7 @@ const ROUND_COLS = [
   ['level', 'Pattern difficulty level (null for retried patterns).', '1–4 | null'],
   ['demo', 'Pattern was played once before the count-in.', 'boolean'],
   ['metronome', 'Clicks during playing.', 'boolean'],
+  ['slidingBar', 'The sliding bar followed the beat on the notation (false = read without help; null in rounds before 2.15.0).', 'boolean | null'],
   ['latencyKey', 'Which calibrated latency applied: latency (sounds from the phone) or latencyPiano (sounds from the piano).', 'latency | latencyPiano'],
   ['latencyMs', 'Latency subtracted from every tap.', 'ms'],
   ['soundsOnPiano', 'Clicks/notes played on the piano.', 'boolean | null'],

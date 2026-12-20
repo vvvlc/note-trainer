@@ -85,7 +85,7 @@ export class RhythmExercise {
     const sixteenth = beatMs / 4;
     const patMs = patternLength(pattern) * sixteenth;
     const c = this.cur = { pattern, isWeak: !!item?.weak, beatMs, sixteenth, patMs, taps: [], tapMeta: [], ignored: [], phase: 'read', done: false,
-      perf0: performance.now(), wall0: Date.now(), demo: !!R.demo, metronome: !!R.metronome };
+      perf0: performance.now(), wall0: Date.now(), demo: !!R.demo, metronome: !!R.metronome, slidingBar: R.cursor !== false };
     this.updateScore();
     this.ui.kb.clearMarks();
     this.ui.timer(null);
@@ -132,7 +132,8 @@ export class RhythmExercise {
     if (name === 'demo') this.ui.feedback('<span class="muted">🎧 Listen…</span>');
     if (name === 'play') this.ui.feedback('<span class="go">Play!</span>');
     cancelAnimationFrame(this.raf);
-    if (cursorStart != null) {
+    // the sliding bar can be turned off in Settings (rhythm.cursor)
+    if (cursorStart != null && this.S.rhythm.cursor !== false) {
       const loop = () => {
         if (c.done || c.phase !== name) return;
         const pos = (performance.now() - cursorStart) / c.sixteenth;
@@ -208,7 +209,7 @@ export class RhythmExercise {
       runId: this.ctx.id, runType: this.review ? 'review' : 'rhythm', roundSeq: this.roundSeq, t: c.wall0,
       roundStartRunMs: this.ctx.off(c.perf0), patternId: patternId(c.pattern), pattern: c.pattern, isRetryPattern: c.isWeak,
       bpm: Math.round(60000 / c.beatMs), beats: c.pattern.beats, measures: c.pattern.measures, level: this.review ? null : this.S.rhythm.level,
-      demo: c.demo, metronome: c.metronome, latencyKey: lat.key, latencyMs: lat.ms, soundsOnPiano: lat.soundsOnPiano,
+      demo: c.demo, metronome: c.metronome, slidingBar: c.slidingBar, latencyKey: lat.key, latencyMs: lat.ms, soundsOnPiano: lat.soundsOnPiano,
       beatMs: c.beatMs, goodWindowMs: r.goodWindow, okWindowMs: r.okWindow,
       countInStartMs: off(c.countStart), playStartMs: off(c.playStart), endMs: off(c.endAt),
       score: r.score, pass: r.pass, good: r.good, ok: r.ok, miss: r.miss, extra: r.extra,
@@ -231,7 +232,7 @@ export class RhythmExercise {
   settingsInEffect() {
     const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : null;
     const R = this.S.rhythm;
-    return { bpm: R.bpm, level: this.review ? null : R.level, beats: R.beats, measures: R.measures, demo: R.demo, metronome: R.metronome,
+    return { bpm: R.bpm, level: this.review ? null : R.level, beats: R.beats, measures: R.measures, demo: R.demo, metronome: R.metronome, slidingBar: R.cursor !== false,
       clickSound: R.clickSound, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
       soundsOnPiano: lat?.soundsOnPiano ?? null };
   }

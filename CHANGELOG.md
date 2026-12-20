@@ -2,6 +2,10 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.15.0 — 2026-12-20
+- Settings → Rhythm: new "Sliding bar that follows the beat" option; turn it off to read the rhythm without the moving bar (in free practice, the daily session and retries)
+- The setting is recorded with each rhythm round and in the AI export
+
 ## 2.14.1 — 2026-12-20
 - Fixed: after an update was announced, Reload could keep the old version (or fail to start) for up to 10 minutes, because files came from the browser cache; the app now checks every file with the server and Reload waits for the new version
 - If the app ever fails to start, a message offers a clean Reload

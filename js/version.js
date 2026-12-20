@@ -1,8 +1,15 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.14.1';
+self.APP_VERSION = '2.15.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.15.0', date: '2026-12-20',
+    items: [
+      "Settings → Rhythm: new \"Sliding bar that follows the beat\" option; turn it off to read the rhythm without the moving bar (in free practice, the daily session and retries)",
+      "The setting is recorded with each rhythm round and in the AI export",
+    ],
+  },
   {
     version: '2.14.1', date: '2026-12-20',
     items: [
