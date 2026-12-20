@@ -2,6 +2,10 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.14.1 — 2026-12-20
+- Fixed: after an update was announced, Reload could keep the old version (or fail to start) for up to 10 minutes, because files came from the browser cache; the app now checks every file with the server and Reload waits for the new version
+- If the app ever fails to start, a message offers a clean Reload
+
 ## 2.14.0 — 2026-12-20
 - Songs: 🎹 Step practice: the cursor waits on each note or chord of the chosen hands until you play it (on the piano or the on-screen keys), with no time pressure
 - A wrong note is counted, flashes, and the keys to play light up; a note or chord that takes longer than 3 s counts as a hesitation

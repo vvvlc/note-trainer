@@ -1,8 +1,15 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.14.0';
+self.APP_VERSION = '2.14.1';
 self.APP_CHANGELOG = [
+  {
+    version: '2.14.1', date: '2026-12-20',
+    items: [
+      "Fixed: after an update was announced, Reload could keep the old version (or fail to start) for up to 10 minutes, because files came from the browser cache; the app now checks every file with the server and Reload waits for the new version",
+      "If the app ever fails to start, a message offers a clean Reload",
+    ],
+  },
   {
     version: '2.14.0', date: '2026-12-20',
     items: [

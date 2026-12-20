@@ -11,7 +11,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' – take the files from the server, not from the browser's HTTP cache (GitHub Pages: max-age 600)
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -20,12 +21,19 @@ self.addEventListener('activate', (e) => {
 });
 
 // Network first (so updates on the server show up), cache as offline fallback.
+// Same-origin files are revalidated with the server on every load (cache: 'no-cache'; unchanged files cost a
+// 304), so after a release the page never gets a mix of old (HTTP-cached) and new files.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
   // Update checks (js/version.js?check=…) always go to the network and are never cached.
-  if (new URL(e.request.url).searchParams.has('check')) return;
+  if (url.searchParams.has('check')) return;
+  const same = url.origin === self.location.origin;
+  const req = !same ? e.request
+    : e.request.mode === 'navigate' ? new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+      : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fetch(req)
       .then((res) => {
         if (res.ok || res.type === 'opaque') {
           const copy = res.clone();

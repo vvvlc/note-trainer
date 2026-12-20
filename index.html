@@ -396,6 +396,29 @@
   </nav>
 
   <div id="toast" class="toast" hidden></div>
+  <script>
+    // If the app does not start (e.g. a half-loaded update), offer a clean reload instead of a dead page.
+    (function () {
+      function offer() {
+        if (window.noteTrainer || document.getElementById('bootFail')) return;
+        var d = document.createElement('div');
+        d.id = 'bootFail';
+        d.style.cssText = 'position:fixed;inset:auto 12px 12px;z-index:99;background:#1d2433;color:#fff;padding:14px;border-radius:12px;font:15px system-ui;display:flex;gap:10px;align-items:center;justify-content:space-between';
+        d.innerHTML = '<span>The app did not load completely (an update may be in progress).</span>';
+        var b = document.createElement('button');
+        b.textContent = 'Reload';
+        b.style.cssText = 'flex:none;padding:8px 14px;border-radius:8px;border:0;background:#3157d5;color:#fff;font:inherit';
+        b.onclick = function () {
+          b.textContent = 'Loading…';
+          var done = function () { setTimeout(function () { location.reload(); }, 1500); };
+          if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).then(done, done); else done();
+        };
+        d.appendChild(b);
+        document.body.appendChild(d);
+      }
+      window.addEventListener('load', function () { setTimeout(offer, 4000); });
+    })();
+  </script>
   <script src="js/version.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>

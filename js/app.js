@@ -702,6 +702,25 @@ function renderAbout(deployed) {
   $('#changelog').innerHTML = changelogHtml([...newer, ...CHANGELOG]);
 }
 
+// Install the new service worker (if any) and wait until it controls the page, then reload; at most 6 s.
+async function reloadToNewVersion() {
+  showBanner('🔄 Loading the new version…', { label: '…', onClick: () => {} });
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await reg.update().catch(() => {});
+      const sw = reg.installing || reg.waiting;
+      if (sw) {
+        await Promise.race([
+          new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })),
+          new Promise((r) => setTimeout(r, 6000)),
+        ]);
+      }
+    }
+  } catch { /* reload anyway */ }
+  location.reload();
+}
+
 let dismissedUpdate = null;
 function onNewerVersion(d) {
   if (dismissedUpdate === d.version) return;
@@ -712,7 +731,7 @@ function onNewerVersion(d) {
     onClick: () => {
       if ((session || freeRun) && !confirm('Reload now? The current exercise will stop.')) return;
       if (session) session.quit();
-      location.reload();
+      reloadToNewVersion();
     },
     onDismiss: () => { dismissedUpdate = d.version; },
   });
@@ -762,5 +781,5 @@ $('#playerName').addEventListener('change', () => {
 window.noteTrainer = { get activeEx() { return activeEx; }, get session() { return session; }, routeNote, S, midi };
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }

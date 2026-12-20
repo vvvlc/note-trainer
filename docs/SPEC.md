@@ -753,6 +753,12 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 - **Display:**
   - A small `vX.Y.Z` badge next to the app title; tapping it opens Settings → About.
   - About shows the running version, the update status ("✓ up to date", "vX is available", or "could not reach the server (offline?)"), a **Check for updates** button, and the changelog. The running entry is tagged "running", and entries the server has but the phone doesn't are listed at the top.
+- **Loading a release** (2.14.1+): GitHub Pages serves files with `Cache-Control: max-age=600`. So that a reload never mixes HTTP-cached old files with new ones:
+  - The service worker is registered with `updateViaCache: 'none'` (sw.js and its imported version.js are checked without the HTTP cache).
+  - It installs the shell with `cache: 'reload'`.
+  - It fetches same-origin files with `cache: 'no-cache'` (revalidated with ETag, 304 when unchanged), falling back to its cache offline.
+  - The banner's **Reload** first calls `registration.update()` and, if a new worker is installing, waits for `controllerchange` (at most 6 s), then reloads.
+  - If the app has not started 4 s after `load` (no `window.noteTrainer`), an inline script in index.html shows "The app did not load completely" with a **Reload** that updates the service worker first.
 - **Update detection:**
   - Fetch `js/version.js?check=<timestamp>` with `cache: 'no-store'`. The query string bypasses the service worker, the browser cache and the CDN.
   - Evaluate the file with a private `self` object, then compare the versions numerically by part.
