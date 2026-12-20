@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.17.2 — 2026-12-20
+- Fixed: swiping at the bottom of Settings (or another long page) moved the whole page, tab bar included; now only the content scrolls and the tab bar stays at the bottom
+
 ## 2.17.1 — 2026-12-20
 - Retry these mistakes: starts with an ordinary note, and each missed note comes back twice with other notes in between, so even a single mistake is a real test
 

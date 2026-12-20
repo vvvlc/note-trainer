@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.17.1';
+self.APP_VERSION = '2.17.2';
 self.APP_CHANGELOG = [
+  {
+    version: '2.17.2', date: '2026-12-20',
+    items: [
+      "Fixed: swiping at the bottom of Settings (or another long page) moved the whole page, tab bar included; now only the content scrolls and the tab bar stays at the bottom",
+    ],
+  },
   {
     version: '2.17.1', date: '2026-12-20',
     items: [

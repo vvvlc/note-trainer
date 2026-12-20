@@ -1,6 +1,6 @@
 # Note Trainer — Product & Technical Specification
 
-Version 2.17 · 2026-12-20
+Version 2.17.2 · 2026-12-20
 
 This document describes the app completely enough to rebuild it from scratch. Section 12 holds the acceptance criteria.
 
@@ -762,6 +762,11 @@ A **🎼 Songs** tab (between Record and Settings) for learning whole pieces. It
 - **Leaving Settings** (any tab, or anything that calls `showView`) with unapplied changes opens a dialog: **Apply** (save, then go), **Discard** (restore the copy, then go), **Keep editing** (stay; also a tap outside the dialog). Starting the latency calibration from Settings applies pending changes first. Other Settings buttons (latency reset, coach tips, player name) save as before.
 - **Sliders on touch screens:** `input[type=range]` has `touch-action: pan-y`, so a vertical finger move scrolls the page. A touch that did not move sideways at least 12 px puts the value back (no tap-to-jump), so only a deliberate sideways drag changes a slider.
 - **Daily practice card:** "total min · 🎼 6 · 🎧 4 · 🥁 3 · 🔁 2", with parts set to 0 listed as "off".
+
+## 11g. Page layout (2.17.2+)
+
+- The page itself never scrolls (`html, body { overflow: hidden; overscroll-behavior: none }`); only `<main>` scrolls (`overscroll-behavior: contain`), so the header and the tab bar stay in place.
+- The visually hidden radio inputs of segmented controls (`.seg`) are positioned inside their label (`.seg label { position: relative }`). Before, they were positioned relative to the page, below the screen in long views such as Settings, which made the whole page scrollable.
 
 ## 11a. Versioning, changelog and update notice
 

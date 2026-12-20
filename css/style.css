@@ -513,3 +513,10 @@ input[type=range] { touch-action: pan-y; }
 .dlg h3 { margin: 0 0 6px; }
 .dlg p { margin: 0 0 14px; }
 .dlg-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* The page itself never scrolls: only <main> does, so the tab bar stays at the bottom. The visually hidden
+   radio inputs of the segmented controls are positioned inside their own label (they used to sit relative
+   to the page, below the screen, and made the whole page scrollable). */
+html, body { overflow: hidden; overscroll-behavior: none; }
+main { position: relative; overscroll-behavior: contain; }
+.seg label { position: relative; }
