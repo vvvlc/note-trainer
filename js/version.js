@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.17.3';
+self.APP_VERSION = '2.17.4';
 self.APP_CHANGELOG = [
+  {
+    version: '2.17.4', date: '2026-12-21',
+    items: [
+      "Songs: ↻ Restart next to ■ Stop: step practice starts again from the first note with a clean count (the interrupted run is not saved); during Listen it plays the passage from the start",
+    ],
+  },
   {
     version: '2.17.3', date: '2026-12-20',
     items: [

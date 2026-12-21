@@ -486,7 +486,8 @@ body.songopen #view-songs, body.songopen #songView { flex: 1; min-height: 0; dis
 .song-playbar { display: none; }
 body.songplay .top, body.songplay .tabs, body.songplay .song-setup { display: none !important; }
 body.songplay .song-playbar { display: flex; align-items: center; gap: 10px; flex: none; font-size: 14px; }
-body.songplay .song-playbar button { margin-left: auto; padding: 3px 12px; font-size: 13px; }
+body.songplay .song-playbar button { padding: 3px 12px; font-size: 13px; }
+body.songplay .song-playbar button:first-of-type { margin-left: auto; }
 /* the song page never scrolls as a whole (only the score inside its area), so the piano stays at the bottom
    even when the browser's address bar shows or hides */
 html:has(body.songopen), body.songopen { overflow: hidden; overscroll-behavior: none; }

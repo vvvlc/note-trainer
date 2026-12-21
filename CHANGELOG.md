@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.17.4 — 2026-12-21
+- Songs: ↻ Restart next to ■ Stop: step practice starts again from the first note with a clean count (the interrupted run is not saved); during Listen it plays the passage from the start
+
 ## 2.17.3 — 2026-12-20
 - Daily practice → Retry mistakes: rhythms now get at most 2 failed patterns and 40 % of the part when there are note mistakes too, so ear and sight mistakes get more time (rhythm used to take about half)
 - Retry mistakes: treble, bass and ear are picked by how many unfixed mistakes each has, instead of equally

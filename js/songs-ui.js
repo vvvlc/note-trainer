@@ -605,6 +605,11 @@ export function initSongs(deps) {
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
   $('#songPlayStop').addEventListener('click', stopListen);
+  // ↻ Restart: the same passage again from the first note (step practice, without saving the run; or Listen)
+  $('#songPlayRestart').addEventListener('click', () => {
+    if (stepping) startStep();
+    else if (playing) startListen();
+  });
 
   return {
     show() { visible = true; setLayout(); refresh(); if (song) { renderScore(); updateKeyboard(); } },
