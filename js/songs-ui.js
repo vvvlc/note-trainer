@@ -87,11 +87,11 @@ export function initSongs(deps) {
   const uiKey = (id) => `nt.songui.${id}`;
   function loadUi(s) {
     const firstWithNotes = rowsOf(s.notes)[0]?.measure || 1;
-    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false };
+    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false, loop: false };
     try { return { ...def, ...JSON.parse(localStorage.getItem(uiKey(s.id)) || '{}'), picking: false }; } catch { return { ...def, picking: false }; }
   }
   function saveUi() {
-    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band })); } catch { /* per-device convenience only */ }
+    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band, loop: !!ui.loop })); } catch { /* per-device convenience only */ }
   }
 
   function openSong(s) {
@@ -115,6 +115,7 @@ export function initSongs(deps) {
 
   function renderSong() {
     const s = song;
+    showLoop();
     $('#songTitle').textContent = s.title || 'Untitled';
     $('#songMeta').textContent = `· ${s.composer || ''}${s.composer ? ' · ' : ''}${KEYS[s.key?.fifths] || ''} ${s.key?.mode || ''} · ${s.time.beats}/${s.time.beatType} · ♩ ${s.tempo?.bpm ?? '?'} · ${s._measures.length} measures`;
     $('#songCheck').textContent = summarize(s);
@@ -327,16 +328,21 @@ export function initSongs(deps) {
   }
 
   let startToken = 0;
-  async function startListen() {
-    stopListen();
+  /** again: restart or loop inside the play layout (the score is already drawn for it). */
+  async function startListen(again = false) {
+    const inPlace = again && document.body.classList.contains('songplay');
+    stopListen(inPlace);
     // play layout first (only the music and the keyboard), then draw so one line of music fits the screen
     const token = ++startToken;
     document.body.classList.add('songplay');
     $('#songListen').textContent = '■ Stop';
-    $('#songPaper').scrollTop = 0;
-    await new Promise(requestAnimationFrame);
-    await renderScore();
-    if (token !== startToken || !document.body.classList.contains('songplay')) return;
+    if (!inPlace) {
+      $('#songPaper').scrollTop = 0;
+      await new Promise(requestAnimationFrame);
+      await renderScore();
+      if (token !== startToken || !document.body.classList.contains('songplay')) return;
+    }
+    $('#songPlayTempo').textContent = `♩ ${bpm()}`;
     const [q0, q1] = rangeQ();
     const msPerQ = 60000 / bpm();
     const t0 = performance.now() + 400;
@@ -379,7 +385,8 @@ export function initSongs(deps) {
       for (const n of notes) playNote(n.midi, base + (n.q - q0) * msPerQ / 1000, Math.max(0.12, n.d * msPerQ / 1000), 0.06 + 0.3 * (n.vel / 127));
       if (ui.band) deps.toast('The band plays only on the connected piano', 4000);
     }
-    timers.push(setTimeout(stopListen, at(q1) - performance.now() + 600));
+    // at the end: stop, or (🔁 loop) play the passage again
+    timers.push(setTimeout(() => (ui.loop ? startListen(true) : stopListen()), at(q1) - performance.now() + 600));
     playing = { timers, onPiano, band: ui.band, raf: 0 };
 
     // follow the music: measure on the strip and the score, cursor on the current note, keys on the keyboard
@@ -415,8 +422,17 @@ export function initSongs(deps) {
     document.querySelectorAll('#songMeasures .mbox').forEach((el) => el.classList.toggle('playing', Number(el.dataset.m) === i));
   }
 
-  function stopListen() {
-    if (stepping) { stepping = null; leavePlayLayout(); return; }
+  /** keepLayout: stop the sound and timers but stay in the play layout (restart / loop). */
+  function stopListen(keepLayout = false) {
+    if (stepping) {
+      stepping = null;
+      if (keepLayout) return;
+      leavePlayLayout();
+      if (loopLast) showResult(loopLast.run, loopLast.list); // looping: the last completed round
+      loopLast = null;
+      return;
+    }
+    if (keepLayout && !playing) return;
     if (!playing) {
       if (document.body.classList.contains('songplay')) { startToken++; leavePlayLayout(); } // stopped while preparing
       return;
@@ -432,7 +448,7 @@ export function initSongs(deps) {
     }
     playing = null;
     markPlaying(-1);
-    leavePlayLayout();
+    if (!keepLayout) leavePlayLayout();
   }
   function leavePlayLayout() {
     $('#songListen').textContent = '▶ Listen';
@@ -448,6 +464,9 @@ export function initSongs(deps) {
   // ---------- step mode: the cursor waits for each note or chord of the chosen hands ----------
   const SLOW_MS = 3000; // a step that takes longer than this counts as a hesitation
   let stepping = null;
+  let loopRound = 0; // 🔁 loop: round number of step practice
+  let loopLast = null; // last completed round while looping, shown when stopping
+  const stepStatus = (st) => `${ui.loop && loopRound > 1 ? `🔁${loopRound} · ` : ''}${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
 
   /** Steps of the selected measures: the struck score notes (tie continuations excluded) grouped by onset. */
   function buildSteps(q0, q1) {
@@ -462,15 +481,24 @@ export function initSongs(deps) {
     return [...by.values()].sort((x, y) => x.q - y.q);
   }
 
-  async function startStep() {
-    stopListen();
+  /** again: restart or next loop round inside the play layout (the score is already drawn). */
+  async function startStep(again = false) {
+    const inPlace = again && document.body.classList.contains('songplay');
+    if (!inPlace) { loopRound = 0; loopLast = null; }
+    stopListen(inPlace);
     const token = ++startToken;
     document.body.classList.add('songplay', 'songstep');
     $('#songResult').hidden = true;
-    $('#songPaper').scrollTop = 0;
-    await new Promise(requestAnimationFrame);
-    await renderScore();
-    if (token !== startToken || !document.body.classList.contains('songplay')) return;
+    if (!inPlace) {
+      $('#songPaper').scrollTop = 0;
+      await new Promise(requestAnimationFrame);
+      await renderScore();
+      if (token !== startToken || !document.body.classList.contains('songplay')) return;
+    } else {
+      $('#songPaper').scrollTo({ top: 0, behavior: 'smooth' });
+      osmd?.cursor?.reset();
+    }
+    loopRound++;
     const [q0, q1] = rangeQ();
     const steps = buildSteps(q0, q1);
     if (!steps.length) { leavePlayLayout(); deps.toast('No notes for this hand in these measures', 4000); return; }
@@ -512,7 +540,7 @@ export function initSongs(deps) {
     kb.clearMarks();
     for (const m of st.got) kb.mark(m, 'good');
     if (st.wrongHere) showHint(); else { lightKeys(new Set()); revealKeys(step.midis); }
-    $('#songPlayTempo').textContent = `${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
+    $('#songPlayTempo').textContent = stepStatus(st);
     if (fresh) st.readyAt = performance.now();
   }
 
@@ -553,7 +581,7 @@ export function initSongs(deps) {
     const paper = $('#songPaper');
     paper.classList.remove('flash-bad'); void paper.offsetWidth; paper.classList.add('flash-bad');
     showHint();
-    $('#songPlayTempo').textContent = `${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
+    $('#songPlayTempo').textContent = stepStatus(st);
   }
 
   function finishStep() {
@@ -571,6 +599,13 @@ export function initSongs(deps) {
     list.push(run);
     if (list.length > 500) list.splice(0, list.length - 500);
     saveSongProgress(prog);
+    if (ui.loop) {
+      // 🔁 loop: short result, then the passage again
+      loopLast = { run, list };
+      deps.toast(run.wrong || run.slow ? `Round ${loopRound}: ✗ ${run.wrong} wrong · ${run.slow} hesitations` : `Round ${loopRound}: ✓ clean!`, 2500);
+      setTimeout(() => { if (!stepping && document.body.classList.contains('songstep')) startStep(true); }, 900);
+      return;
+    }
     leavePlayLayout();
     showResult(run, list);
   }
@@ -604,11 +639,19 @@ export function initSongs(deps) {
   $('#songStep').addEventListener('click', () => (stepping ? stopListen() : startStep()));
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
-  $('#songPlayStop').addEventListener('click', stopListen);
+  $('#songPlayStop').addEventListener('click', () => stopListen());
   // ↻ Restart: the same passage again from the first note (step practice, without saving the run; or Listen)
   $('#songPlayRestart').addEventListener('click', () => {
-    if (stepping) startStep();
-    else if (playing) startListen();
+    if (document.body.classList.contains('songstep')) { loopRound = Math.max(0, loopRound - 1); startStep(true); } else if (playing) startListen(true);
+  });
+  // 🔁 loop: repeat the passage (Listen) or start step practice again after each round; remembered per song
+  const showLoop = () => $('#songPlayLoop').setAttribute('aria-pressed', String(!!ui?.loop));
+  $('#songPlayLoop').addEventListener('click', () => {
+    if (!song) return;
+    ui.loop = !ui.loop;
+    saveUi();
+    showLoop();
+    deps.toast(ui.loop ? '🔁 Loop on: the passage repeats until you stop' : 'Loop off', 2000);
   });
 
   return {

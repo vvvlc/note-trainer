@@ -2,6 +2,10 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.18.0 — 2026-12-21
+- Songs: 🔁 loop next to ↻ restart: Listen repeats the passage until you stop; step practice saves each round, shows a short result ("Round 2: ✓ clean!") and starts the passage again; ■ Stop shows the result of the last completed round. Remembered per song
+- Songs: the play bar uses icon buttons (↻ restart, 🔁 loop, ■ stop) to leave room for the range and progress
+
 ## 2.17.4 — 2026-12-21
 - Songs: ↻ Restart next to ■ Stop: step practice starts again from the first note with a clean count (the interrupted run is not saved); during Listen it plays the passage from the start
 
