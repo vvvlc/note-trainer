@@ -88,11 +88,11 @@ export function initSongs(deps) {
   const uiKey = (id) => `nt.songui.${id}`;
   function loadUi(s) {
     const firstWithNotes = rowsOf(s.notes)[0]?.measure || 1;
-    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false, loop: false, countIn: false, follow: false };
+    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false, loop: false, countIn: false, follow: false, accomp: false };
     try { return { ...def, ...JSON.parse(localStorage.getItem(uiKey(s.id)) || '{}'), picking: false }; } catch { return { ...def, picking: false }; }
   }
   function saveUi() {
-    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band, loop: !!ui.loop, countIn: !!ui.countIn, follow: !!ui.follow })); } catch { /* per-device convenience only */ }
+    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band, loop: !!ui.loop, countIn: !!ui.countIn, follow: !!ui.follow, accomp: !!ui.accomp })); } catch { /* per-device convenience only */ }
   }
 
   function openSong(s) {
@@ -138,6 +138,7 @@ export function initSongs(deps) {
     const s = song;
     showLoop();
     $('#songCountIn').checked = !!ui.countIn;
+    $('#songAccomp').checked = !!ui.accomp;
     $('#songFollow').checked = !!ui.follow;
     applyFollow();
     $('#songTitle').textContent = s.title || 'Untitled';
@@ -192,6 +193,7 @@ export function initSongs(deps) {
     if (e.target.name === 'songHands') { ui.hands = e.target.value; updateKeyboard(); }
     if (e.target.id === 'songBand') ui.band = e.target.checked;
     if (e.target.id === 'songCountIn') ui.countIn = e.target.checked;
+    if (e.target.id === 'songAccomp') ui.accomp = e.target.checked;
     if (e.target.id === 'songFollow') { ui.follow = e.target.checked; applyFollow(); }
     saveUi();
   });
@@ -347,11 +349,26 @@ export function initSongs(deps) {
     return [ma.startQ, mb.startQ + mb.lengthQ];
   }
 
-  function pianoNotes(q0, q1) {
-    const want = (h) => ui.hands === 'both' || h === ui.hands;
+  /** side: 'mine' = the chosen hand(s); 'other' = the other hand (the app plays it, when chosen in ⚙). */
+  function pianoNotes(q0, q1, side = 'mine') {
+    const want = side === 'other' ? (h) => h !== ui.hands : (h) => ui.hands === 'both' || h === ui.hands;
     if (song._ref) return song._ref.filter((n) => n.startQ >= q0 - 1e-6 && n.startQ < q1 - 1e-6 && want(n.hand)).map((n) => ({ q: n.startQ, d: n.durQ, midi: n.midi, vel: n.velocity }));
     return song._notes.filter((n) => n.sounding && n.startQ >= q0 - 1e-6 && n.startQ < q1 - 1e-6 && want(n.staff === 1 ? 'right' : 'left'))
       .map((n) => ({ q: n.startQ, d: n.soundingDurQ, midi: n.midi, vel: 72 }));
+  }
+
+  // ⚙ "The app plays the other hand": with Left or Right chosen, the app plays the other hand
+  const accompanyOn = () => !!ui?.accomp && ui.hands !== 'both';
+  /** Step practice: play the other hand's notes from qa up to qb at the current tempo, starting now. */
+  function playAccomp(qa, qb) {
+    if (!accompanyOn()) return;
+    const msPerQ = 60000 / bpm(), now = performance.now() + 15, onPiano = deps.soundsOnPiano();
+    for (const n of pianoNotes(qa, qb, 'other')) {
+      const at = now + (n.q - qa) * msPerQ, dur = Math.min(2500, Math.max(80, n.d * msPerQ));
+      // sendNote remembers the note, so the piano echoing it back is not taken as the player's note
+      if (onPiano) midi.sendNote(n.midi, n.vel, at, dur);
+      else { const c = audio(); playNote(n.midi, c ? perfToAudio(at) : 0, dur / 1000, 0.06 + 0.3 * (n.vel / 127)); }
+    }
   }
 
   let startToken = 0;
@@ -380,7 +397,7 @@ export function initSongs(deps) {
     const at = (q) => t0 + (q - q0) * msPerQ;
     const onPiano = deps.soundsOnPiano();
     const timers = timers0;
-    const notes = pianoNotes(q0, q1);
+    const notes = pianoNotes(q0, q1, accompanyOn() ? 'other' : 'mine'); // with "app plays the other hand": only that hand
     if (onPiano) {
       for (const n of notes) {
         midi.sendRaw([0x90, n.midi, n.vel], at(n.q));
@@ -496,6 +513,7 @@ export function initSongs(deps) {
   function stopListen(keepLayout = false) {
     if (stepping) {
       stepping.ciTimers?.forEach(clearTimeout);
+      if (accompanyOn()) { stopAll(); midi.allNotesOff(); } // the other hand stops too
       stepping = null;
       if (keepLayout) return;
       leavePlayLayout();
@@ -614,8 +632,12 @@ export function initSongs(deps) {
       per: new Map(), a, b, hands: ui.hands, cq, cstep: -1, wrongNotes: [],
     };
     stepping.resync = () => { if (!stepping) return; stepping.cstep = -1; showStep(false); };
+    stepping.q1 = q1;
     showPause();
     showStep(true);
+    // the other hand's notes before your first note
+    const leadIn = () => playAccomp(q0, steps[0].q);
+    if (!ui.countIn) leadIn();
     if (ui.countIn) {
       // one measure of metronome first; notes played meanwhile are ignored
       const st = stepping;
@@ -627,6 +649,7 @@ export function initSongs(deps) {
         st.counting = false;
         st.readyAt = performance.now(); st.started = st.readyAt;
         $('#songPlayTempo').textContent = stepStatus(st);
+        leadIn();
       }, Math.max(0, end - performance.now())));
     }
   }
@@ -678,6 +701,7 @@ export function initSongs(deps) {
       p.steps++;
       if (now - st.readyAt > SLOW_MS) { st.slow++; p.slow++; }
       st.prev = step.midis; st.doneAt = now;
+      playAccomp(step.q, st.steps[st.i + 1]?.q ?? st.q1); // the other hand, up to your next note
       st.i++; st.got = new Set(); st.wrongHere = 0;
       if (st.i >= st.steps.length) { finishStep(); return; }
       showStep(true);

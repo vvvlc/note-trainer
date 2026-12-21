@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.21.0 — 2026-12-21
+- Songs: ⚙ "The app plays the other hand" (with Left or Right): in Listen the app plays only the other hand so you can play yours along; in Step, each note or chord you play brings in the other hand up to your next note, at the song tempo (on the piano or the phone). The piano echoing those notes is never counted as your mistake
+
 ## 2.20.0 — 2026-12-21
 - Songs: ⏸ pause also in Listen; ▶ continues from where it stopped (not from the start)
 - Songs: count-in option (⚙): one measure of metronome before Listen and Step (and before each loop round); notes played during the count-in are ignored

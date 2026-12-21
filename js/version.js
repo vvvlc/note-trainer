@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.20.0';
+self.APP_VERSION = '2.21.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.21.0', date: '2026-12-21',
+    items: [
+      "Songs: ⚙ \"The app plays the other hand\" (with Left or Right): in Listen the app plays only the other hand so you can play yours along; in Step, each note or chord you play brings in the other hand up to your next note, at the song tempo (on the piano or the phone). The piano echoing those notes is never counted as your mistake",
+    ],
+  },
   {
     version: '2.20.0', date: '2026-12-21',
     items: [
