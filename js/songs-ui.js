@@ -2,7 +2,8 @@
 import { putSong, listSongs, deleteSong } from './log.js';
 import { importSongFiles, summarize } from './song-import.js';
 import { rowsOf, serializeSong } from './song-format.js';
-import { playNote, audio, stopAll } from './audio.js';
+import { playNote, audio, stopAll, click, perfToAudio } from './audio.js';
+import { RolandTempo } from './roland.js';
 import { VirtualKeyboard } from './keyboard.js';
 import { loadSongProgress, saveSongProgress } from './store.js';
 import { midiName } from './music.js';
@@ -87,11 +88,11 @@ export function initSongs(deps) {
   const uiKey = (id) => `nt.songui.${id}`;
   function loadUi(s) {
     const firstWithNotes = rowsOf(s.notes)[0]?.measure || 1;
-    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false, loop: false };
+    const def = { from: firstWithNotes, to: Math.min(firstWithNotes + 3, s.measures.rows.length), hands: 'both', tempoPct: 100, band: false, loop: false, countIn: false, follow: false };
     try { return { ...def, ...JSON.parse(localStorage.getItem(uiKey(s.id)) || '{}'), picking: false }; } catch { return { ...def, picking: false }; }
   }
   function saveUi() {
-    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band, loop: !!ui.loop })); } catch { /* per-device convenience only */ }
+    try { localStorage.setItem(uiKey(song.id), JSON.stringify({ from: ui.from, to: ui.to, hands: ui.hands, tempoPct: ui.tempoPct, band: ui.band, loop: !!ui.loop, countIn: !!ui.countIn, follow: !!ui.follow })); } catch { /* per-device convenience only */ }
   }
 
   function openSong(s) {
@@ -111,11 +112,34 @@ export function initSongs(deps) {
     updateKeyboard();
   }
 
-  function bpm() { return Math.round((song.tempo?.bpm || song.reference?.tempoBpm || 100) * ui.tempoPct / 100); }
+  // the song tempo × the tempo slider, or the piano's own tempo when following it
+  function bpm() {
+    if (ui.follow && roland.tempo) return roland.tempo;
+    return Math.round((song.tempo?.bpm || song.reference?.tempoBpm || 100) * ui.tempoPct / 100);
+  }
+
+  // ---------- follow the piano's tempo (Roland SysEx) ----------
+  const roland = new RolandTempo(midi);
+  function showFollow() {
+    const st = { off: '', searching: '· looking for the piano…', ok: `· piano ♩ ${roland.tempo}`, none: '· the piano did not answer', unsupported: '· needs the piano connected over Bluetooth' }[roland.state] || '';
+    $('#songFollowState').textContent = ui?.follow ? st : '';
+    if (song) { $('#songTempo').disabled = !!(ui.follow && roland.tempo); renderSelection(); }
+  }
+  function applyFollow() { if (ui?.follow && song) roland.start(); else roland.stop(); showFollow(); }
+  roland.addEventListener('change', showFollow);
+  roland.addEventListener('tempo', () => {
+    showFollow();
+    if (!ui?.follow) return;
+    // playing: carry on from the current position at the new tempo
+    if (playing) startListen(true, currentListenQ());
+  });
 
   function renderSong() {
     const s = song;
     showLoop();
+    $('#songCountIn').checked = !!ui.countIn;
+    $('#songFollow').checked = !!ui.follow;
+    applyFollow();
     $('#songTitle').textContent = s.title || 'Untitled';
     $('#songMeta').textContent = `· ${s.composer || ''}${s.composer ? ' · ' : ''}${KEYS[s.key?.fifths] || ''} ${s.key?.mode || ''} · ${s.time.beats}/${s.time.beatType} · ♩ ${s.tempo?.bpm ?? '?'} · ${s._measures.length} measures`;
     $('#songCheck').textContent = summarize(s);
@@ -167,6 +191,8 @@ export function initSongs(deps) {
     if (!song) return;
     if (e.target.name === 'songHands') { ui.hands = e.target.value; updateKeyboard(); }
     if (e.target.id === 'songBand') ui.band = e.target.checked;
+    if (e.target.id === 'songCountIn') ui.countIn = e.target.checked;
+    if (e.target.id === 'songFollow') { ui.follow = e.target.checked; applyFollow(); }
     saveUi();
   });
   $('#songTempo').addEventListener('input', (e) => { ui.tempoPct = Number(e.target.value); saveUi(); renderSelection(); });
@@ -330,8 +356,9 @@ export function initSongs(deps) {
 
   let startToken = 0;
   /** again: restart or loop inside the play layout (the score is already drawn for it). */
-  async function startListen(again = false) {
+  async function startListen(again = false, fromQ = null) {
     const inPlace = again && document.body.classList.contains('songplay');
+    if (fromQ == null) listenPausedQ = null;
     stopListen(inPlace);
     // play layout first (only the music and the keyboard), then draw so one line of music fits the screen
     const token = ++startToken;
@@ -344,12 +371,15 @@ export function initSongs(deps) {
       if (token !== startToken || !document.body.classList.contains('songplay')) return;
     }
     $('#songPlayTempo').textContent = `♩ ${bpm()}`;
-    const [q0, q1] = rangeQ();
+    const [qStart, q1] = rangeQ();
+    const q0 = fromQ == null ? qStart : Math.max(qStart, Math.min(fromQ, q1));
     const msPerQ = 60000 / bpm();
-    const t0 = performance.now() + 400;
+    let t0 = performance.now() + 400;
+    const timers0 = [];
+    if (fromQ == null && ui.countIn) t0 = countIn(t0, msPerQ, timers0);
     const at = (q) => t0 + (q - q0) * msPerQ;
     const onPiano = deps.soundsOnPiano();
-    const timers = [];
+    const timers = timers0;
     const notes = pianoNotes(q0, q1);
     if (onPiano) {
       for (const n of notes) {
@@ -388,7 +418,7 @@ export function initSongs(deps) {
     }
     // at the end: stop, or (🔁 loop) play the passage again
     timers.push(setTimeout(() => (ui.loop ? startListen(true) : stopListen()), at(q1) - performance.now() + 600));
-    playing = { timers, onPiano, band: ui.band, raf: 0 };
+    playing = { timers, onPiano, band: ui.band, raf: 0, q0, t0, msPerQ, qStart };
 
     // follow the music: measure on the strip and the score, cursor on the current note, keys on the keyboard
     const a = Math.min(ui.from, ui.to), b = Math.max(ui.from, ui.to);
@@ -406,6 +436,7 @@ export function initSongs(deps) {
     const tick = (now) => {
       if (!playing) return;
       const q = q0 + (now - t0) / msPerQ;
+      if (q < q0) { playing.raf = requestAnimationFrame(tick); return; } // count-in
       let mi = 0;
       for (let i = a; i <= b; i++) if (song._measures[i - 1].startQ <= q + 1e-6) mi = i;
       if (mi !== shownMeasure) { shownMeasure = mi; markPlaying(mi); highlightMeasure(mi); }
@@ -419,6 +450,44 @@ export function initSongs(deps) {
     playing.raf = requestAnimationFrame(tick);
   }
 
+  // position of Listen now, in quarters
+  function currentListenQ() {
+    if (!playing) return null;
+    return Math.max(playing.q0, playing.q0 + (performance.now() - playing.t0) / playing.msPerQ);
+  }
+
+  /** One measure of metronome (the first measure's metre) from time t (ms); returns when the music starts. */
+  function countIn(t, msPerQ, timers) {
+    const m = song._measures[Math.min(ui.from, ui.to) - 1];
+    const beats = m.beats || 4, beatQ = 4 / (m.beatType || 4);
+    audio(); // the audio clock must exist before converting times for the clicks
+    $('#songPlayTempo').textContent = `count ${'○'.repeat(beats)}`;
+    for (let k = 0; k < beats; k++) {
+      const at = t + k * beatQ * msPerQ;
+      click(perfToAudio(at), k === 0, 0.5);
+      timers.push(setTimeout(() => { $('#songPlayTempo').textContent = `count ${'●'.repeat(k + 1)}${'○'.repeat(beats - k - 1)}`; }, Math.max(0, at - performance.now())));
+    }
+    timers.push(setTimeout(() => { if (!stepping) $('#songPlayTempo').textContent = `♩ ${bpm()}`; }, Math.max(0, t + beats * beatQ * msPerQ - performance.now())));
+    return t + beats * beatQ * msPerQ;
+  }
+
+  // ⏸ during Listen: stop the sound, keep the score and position; ▶ continues from there
+  let listenPausedQ = null;
+  function pauseListen() {
+    if (!playing) return;
+    const q = currentListenQ();
+    stopListen(true);
+    listenPausedQ = q;
+    showPause();
+    $('#songPlayTempo').textContent = `⏸ ♩ ${bpm()}`;
+  }
+  function resumeListen() {
+    const q = listenPausedQ;
+    listenPausedQ = null;
+    showPause();
+    startListen(true, q);
+  }
+
   function markPlaying(i) {
     document.querySelectorAll('#songMeasures .mbox').forEach((el) => el.classList.toggle('playing', Number(el.dataset.m) === i));
   }
@@ -426,6 +495,7 @@ export function initSongs(deps) {
   /** keepLayout: stop the sound and timers but stay in the play layout (restart / loop). */
   function stopListen(keepLayout = false) {
     if (stepping) {
+      stepping.ciTimers?.forEach(clearTimeout);
       stepping = null;
       if (keepLayout) return;
       leavePlayLayout();
@@ -434,6 +504,7 @@ export function initSongs(deps) {
       return;
     }
     if (keepLayout && !playing) return;
+    if (!keepLayout) listenPausedQ = null;
     if (!playing) {
       if (document.body.classList.contains('songplay')) { startToken++; leavePlayLayout(); } // stopped while preparing
       return;
@@ -454,7 +525,9 @@ export function initSongs(deps) {
   function leavePlayLayout() {
     document.body.classList.remove('songpaused');
     $('#songListen').textContent = '▶ Listen';
+    listenPausedQ = null;
     document.body.classList.remove('songplay', 'songstep');
+    showPause();
     kb.clearMarks();
     markPlaying(-1);
     osmd?.cursor?.hide();
@@ -484,7 +557,7 @@ export function initSongs(deps) {
     $('#songPlayTempo').textContent = stepStatus(st);
   }
   function showPause() {
-    const on = !!stepping?.paused;
+    const on = document.body.classList.contains('songstep') ? !!stepping?.paused : listenPausedQ != null;
     const b = $('#songPlayPause');
     b.setAttribute('aria-pressed', String(on));
     b.textContent = on ? '▶' : '⏸';
@@ -543,6 +616,19 @@ export function initSongs(deps) {
     stepping.resync = () => { if (!stepping) return; stepping.cstep = -1; showStep(false); };
     showPause();
     showStep(true);
+    if (ui.countIn) {
+      // one measure of metronome first; notes played meanwhile are ignored
+      const st = stepping;
+      st.counting = true;
+      st.ciTimers = [];
+      const end = countIn(performance.now() + 300, 60000 / bpm(), st.ciTimers);
+      st.ciTimers.push(setTimeout(() => {
+        if (stepping !== st) return;
+        st.counting = false;
+        st.readyAt = performance.now(); st.started = st.readyAt;
+        $('#songPlayTempo').textContent = stepStatus(st);
+      }, Math.max(0, end - performance.now())));
+    }
   }
 
   function syncCursor(q) {
@@ -579,7 +665,7 @@ export function initSongs(deps) {
 
   function stepNote(m) {
     const st = stepping;
-    if (!st || st.paused || st.i >= st.steps.length || !st.readyAt) return;
+    if (!st || st.paused || st.counting || st.i >= st.steps.length || !st.readyAt) return;
     const now = performance.now();
     const step = st.steps[st.i];
     if (step.midis.has(m)) {
@@ -666,10 +752,14 @@ export function initSongs(deps) {
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
   $('#songPlayStop').addEventListener('click', () => stopListen());
-  $('#songPlayPause').addEventListener('click', () => setPaused(!stepping?.paused));
+  $('#songPlayPause').addEventListener('click', () => {
+    if (document.body.classList.contains('songstep')) setPaused(!stepping?.paused);
+    else if (listenPausedQ != null) resumeListen();
+    else pauseListen();
+  });
   // ↻ Restart: the same passage again from the first note (step practice, without saving the run; or Listen)
   $('#songPlayRestart').addEventListener('click', () => {
-    if (document.body.classList.contains('songstep')) { loopRound = Math.max(0, loopRound - 1); startStep(true); } else if (playing) startListen(true);
+    if (document.body.classList.contains('songstep')) { loopRound = Math.max(0, loopRound - 1); startStep(true); } else if (document.body.classList.contains('songplay')) startListen(true);
   });
   // 🔁 loop: repeat the passage (Listen) or start step practice again after each round; remembered per song
   const showLoop = () => $('#songPlayLoop').setAttribute('aria-pressed', String(!!ui?.loop));

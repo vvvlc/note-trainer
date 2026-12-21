@@ -1,8 +1,17 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.19.0';
+self.APP_VERSION = '2.20.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.20.0', date: '2026-12-21',
+    items: [
+      "Songs: ⏸ pause also in Listen; ▶ continues from where it stopped (not from the start)",
+      "Songs: count-in option (⚙): one measure of metronome before Listen and Step (and before each loop round); notes played during the count-in are ignored",
+      "Songs: follow the piano's tempo (⚙, experimental): over Bluetooth the app reads the Roland piano's metronome tempo, so turning the Tempo knob on the piano sets the song tempo, also while Listen plays",
+      "Songs: Left / Right / Both hands is now on the song page (no longer behind ⚙); it applies to Listen and Step",
+    ],
+  },
   {
     version: '2.19.0', date: '2026-12-21',
     items: [

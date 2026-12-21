@@ -2,6 +2,12 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.20.0 — 2026-12-21
+- Songs: ⏸ pause also in Listen; ▶ continues from where it stopped (not from the start)
+- Songs: count-in option (⚙): one measure of metronome before Listen and Step (and before each loop round); notes played during the count-in are ignored
+- Songs: follow the piano's tempo (⚙, experimental): over Bluetooth the app reads the Roland piano's metronome tempo, so turning the Tempo knob on the piano sets the song tempo, also while Listen plays
+- Songs: Left / Right / Both hands is now on the song page (no longer behind ⚙); it applies to Listen and Step
+
 ## 2.19.0 — 2026-12-21
 - Songs step practice: ⏸ pause button. While paused the score and cursor stay, everything you play is ignored (no wrong notes, no progress) and the hesitation clock stops; ▶ resumes on the same note. The score gets an amber frame while paused
 - Songs: shorter play bar text ("m. 9–12", "2/30 · ✗0") so it fits next to the buttons in portrait

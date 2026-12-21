@@ -32,6 +32,10 @@ export class MidiHub extends EventTarget {
   // Exercises keep using the arrival time ts, as before.
   // deviceMs: the piano's clock unwrapped to a continuous ms count (BLE only), for exact intervals.
   _handleMessage(bytes, ts = performance.now(), source = 'web-midi', pianoTs = null, deviceMs = null) {
+    if (bytes[0] === 0xf0) {
+      this.dispatchEvent(new CustomEvent('sysex', { detail: { data: [...bytes], ts, source } }));
+      return;
+    }
     if (bytes[0] < 0xf0) {
       this.dispatchEvent(new CustomEvent('message', { detail: { data: [...bytes], ts: pianoTs ?? ts, arrival: ts, deviceMs, source, clock: pianoTs == null ? 'arrival' : 'piano' } }));
     }
@@ -161,11 +165,29 @@ export class MidiHub extends EventTarget {
   /** One BLE-MIDI notification (also used by tests). */
   handleBlePacket(bytes, arrival = performance.now()) {
     this.bleClock ||= new BleClock();
-    for (const msg of parseBleMidi(bytes)) {
+    this.bleParse ||= {};
+    for (const msg of parseBleMidi(bytes, this.bleParse)) {
       const mapped = this.bleClock.map(msg.bleTs, arrival);
       this._handleMessage(msg, arrival, 'ble', mapped, msg.bleTs == null ? null : this.bleClock.lastDev);
     }
   }
+
+  /** Send a SysEx message (F0 … F7) now. Bluetooth: its own packet (must fit the 20-byte BLE payload). */
+  sendSysex(bytes) {
+    if (this.bleOutput) {
+      const packet = bleSysexPacket(bytes, performance.now());
+      this.bleWrite = (this.bleWrite || Promise.resolve())
+        .then(() => (this.bleChar.writeValueWithoutResponse ? this.bleChar.writeValueWithoutResponse(packet) : this.bleChar.writeValue(packet)))
+        .catch(() => { /* dropped */ });
+      return true;
+    }
+    if (this.access?.sysexEnabled) {
+      for (const o of this.webMidiOutputs) { try { o.send(bytes); } catch { /* closed */ } }
+      return true;
+    }
+    return false;
+  }
+  get canSysex() { return this.bleOutput || !!(this.access?.sysexEnabled && this.webMidiOutputs.length); }
 
   /** Send raw MIDI bytes to the piano at performance time `at` (recording playback). */
   sendRaw(bytes, at = 0) {
@@ -196,11 +218,13 @@ export class MidiHub extends EventTarget {
 // Each returned message also carries msg.bleTs: the sender's 13-bit millisecond timestamp (0–8191),
 // built from the header's high 6 bits and the timestamp byte's low 7 bits (the high part increments when
 // the low part wraps within a packet).
-export function parseBleMidi(data) {
+// state (optional, per connection) keeps a SysEx message that continues in the next packets; complete SysEx
+// messages are returned as [0xF0, …, 0xF7].
+export function parseBleMidi(data, state = {}) {
   const out = [];
   let i = 1;
   let status = 0;
-  let sysex = false;
+  let sysex = !!state.sysex;
   let tsHigh = data[0] & 0x3f;
   let lastLow = -1;
   let ts13 = null;
@@ -217,14 +241,22 @@ export function parseBleMidi(data) {
       b = data[i];
       if (b & 0x80) {
         if (b >= 0xf8) { i++; continue; } // real-time (clock, active sensing): keep running status
-        if (b === 0xf7) { sysex = false; i++; continue; }
-        if (b === 0xf0) sysex = true;
+        if (b === 0xf7) {
+          if (sysex && state.sysex) { state.sysex.push(0xf7); const m = state.sysex; m.bleTs = ts13; out.push(m); }
+          state.sysex = null; sysex = false; i++; continue;
+        }
+        if (b === 0xf0) { sysex = true; state.sysex = [0xf0]; i++; status = 0xf0; continue; }
         status = b;
         i++;
       }
     }
-    if (sysex || status === 0 || status >= 0xf0) {
-      // Skip sysex / system common message data.
+    if (sysex) {
+      // SysEx data bytes (may continue in the next packet)
+      while (i < data.length && !(data[i] & 0x80)) { if (state.sysex && state.sysex.length < 512) state.sysex.push(data[i]); i++; }
+      continue;
+    }
+    if (status === 0 || status >= 0xf0) {
+      // Skip system common message data.
       while (i < data.length && !(data[i] & 0x80)) i++;
       continue;
     }
@@ -270,4 +302,12 @@ export function bleMidiPacket(msgs, nowMs) {
   const out = [0x80 | ((ts >> 7) & 0x3f)];
   for (const m of msgs) out.push(0x80 | (ts & 0x7f), ...m);
   return new Uint8Array(out);
+}
+
+// BLE-MIDI packet for one SysEx message: header, timestamp, F0 + data, timestamp, F7.
+export function bleSysexPacket(bytes, nowMs) {
+  const ts = Math.floor(nowMs) & 0x1fff;
+  const hi = 0x80 | ((ts >> 7) & 0x3f), lo = 0x80 | (ts & 0x7f);
+  const body = bytes[bytes.length - 1] === 0xf7 ? bytes.slice(0, -1) : bytes;
+  return new Uint8Array([hi, lo, ...body, lo, 0xf7]);
 }
