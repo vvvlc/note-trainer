@@ -2,6 +2,10 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.19.0 — 2026-12-21
+- Songs step practice: ⏸ pause button. While paused the score and cursor stay, everything you play is ignored (no wrong notes, no progress) and the hesitation clock stops; ▶ resumes on the same note. The score gets an amber frame while paused
+- Songs: shorter play bar text ("m. 9–12", "2/30 · ✗0") so it fits next to the buttons in portrait
+
 ## 2.18.0 — 2026-12-21
 - Songs: 🔁 loop next to ↻ restart: Listen repeats the passage until you stop; step practice saves each round, shows a short result ("Round 2: ✓ clean!") and starts the passage again; ■ Stop shows the result of the last completed round. Remembered per song
 - Songs: the play bar uses icon buttons (↻ restart, 🔁 loop, ■ stop) to leave room for the range and progress

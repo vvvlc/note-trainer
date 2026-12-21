@@ -141,7 +141,8 @@ export function initSongs(deps) {
     const num = (i) => song._measures[i - 1]?.number;
     $('#songRange').textContent = ui.picking ? `From measure ${num(ui.from)}: tap the last measure` : a === b ? `Measure ${num(a)}` : `Measures ${num(a)}–${num(b)}`;
     $('#songTempoOut').textContent = `${ui.tempoPct}% · ♩ ${bpm()}`;
-    $('#songPlayRange').textContent = $('#songRange').textContent;
+    // compact for the play bar: "m. 9–12"
+    $('#songPlayRange').textContent = ui.picking ? '' : a === b ? `m. ${num(a)}` : `m. ${num(a)}–${num(b)}`;
     $('#songPlayTempo').textContent = `♩ ${bpm()}`;
     if (!ui.picking) updateKeyboard();
   }
@@ -451,6 +452,7 @@ export function initSongs(deps) {
     if (!keepLayout) leavePlayLayout();
   }
   function leavePlayLayout() {
+    document.body.classList.remove('songpaused');
     $('#songListen').textContent = '▶ Listen';
     document.body.classList.remove('songplay', 'songstep');
     kb.clearMarks();
@@ -466,7 +468,30 @@ export function initSongs(deps) {
   let stepping = null;
   let loopRound = 0; // 🔁 loop: round number of step practice
   let loopLast = null; // last completed round while looping, shown when stopping
-  const stepStatus = (st) => `${ui.loop && loopRound > 1 ? `🔁${loopRound} · ` : ''}${st.i + 1} / ${st.steps.length} · ✗ ${st.wrong}`;
+  const stepStatus = (st) => `${st.paused ? '⏸ ' : ''}${ui.loop && loopRound > 1 ? `🔁${loopRound} · ` : ''}${st.i + 1}/${st.steps.length} · ✗${st.wrong}`;
+  // ⏸ pause: the score and cursor stay, notes played are ignored and the hesitation clock stops
+  function setPaused(on) {
+    const st = stepping;
+    if (!st || !!st.paused === on) return;
+    const now = performance.now();
+    if (on) st.pausedAt = now;
+    else {
+      const d = now - st.pausedAt;
+      st.readyAt += d; st.started += d; // paused time is not thinking time
+    }
+    st.paused = on;
+    showPause();
+    $('#songPlayTempo').textContent = stepStatus(st);
+  }
+  function showPause() {
+    const on = !!stepping?.paused;
+    const b = $('#songPlayPause');
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? '▶' : '⏸';
+    b.setAttribute('aria-label', on ? 'Resume' : 'Pause');
+    b.title = on ? 'Resume: count what you play again' : 'Pause: keep the score, ignore what you play until you resume';
+    document.body.classList.toggle('songpaused', on);
+  }
 
   /** Steps of the selected measures: the struck score notes (tie continuations excluded) grouped by onset. */
   function buildSteps(q0, q1) {
@@ -516,6 +541,7 @@ export function initSongs(deps) {
       per: new Map(), a, b, hands: ui.hands, cq, cstep: -1, wrongNotes: [],
     };
     stepping.resync = () => { if (!stepping) return; stepping.cstep = -1; showStep(false); };
+    showPause();
     showStep(true);
   }
 
@@ -553,7 +579,7 @@ export function initSongs(deps) {
 
   function stepNote(m) {
     const st = stepping;
-    if (!st || st.i >= st.steps.length || !st.readyAt) return;
+    if (!st || st.paused || st.i >= st.steps.length || !st.readyAt) return;
     const now = performance.now();
     const step = st.steps[st.i];
     if (step.midis.has(m)) {
@@ -640,6 +666,7 @@ export function initSongs(deps) {
 
   $('#songListen').addEventListener('click', () => (playing ? stopListen() : startListen()));
   $('#songPlayStop').addEventListener('click', () => stopListen());
+  $('#songPlayPause').addEventListener('click', () => setPaused(!stepping?.paused));
   // ↻ Restart: the same passage again from the first note (step practice, without saving the run; or Listen)
   $('#songPlayRestart').addEventListener('click', () => {
     if (document.body.classList.contains('songstep')) { loopRound = Math.max(0, loopRound - 1); startStep(true); } else if (playing) startListen(true);

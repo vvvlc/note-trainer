@@ -1,8 +1,15 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.18.0';
+self.APP_VERSION = '2.19.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.19.0', date: '2026-12-21',
+    items: [
+      "Songs step practice: ⏸ pause button. While paused the score and cursor stay, everything you play is ignored (no wrong notes, no progress) and the hesitation clock stops; ▶ resumes on the same note. The score gets an amber frame while paused",
+      "Songs: shorter play bar text (\"m. 9–12\", \"2/30 · ✗0\") so it fits next to the buttons in portrait",
+    ],
+  },
   {
     version: '2.18.0', date: '2026-12-21',
     items: [

@@ -487,7 +487,9 @@ body.songopen #view-songs, body.songopen #songView { flex: 1; min-height: 0; dis
 body.songplay .top, body.songplay .tabs, body.songplay .song-setup { display: none !important; }
 body.songplay .song-playbar { display: flex; align-items: center; gap: 10px; flex: none; font-size: 14px; }
 body.songplay .song-playbar button { padding: 3px 12px; font-size: 13px; }
-body.songplay .song-playbar button:first-of-type { margin-left: auto; }
+body.songplay .song-playbar #songPlayRestart { margin-left: auto; }
+body.songstep .song-playbar #songPlayPause { margin-left: auto; }
+body.songstep .song-playbar #songPlayRestart { margin-left: 0; }
 /* the song page never scrolls as a whole (only the score inside its area), so the piano stays at the bottom
    even when the browser's address bar shows or hides */
 html:has(body.songopen), body.songopen { overflow: hidden; overscroll-behavior: none; }
@@ -535,3 +537,11 @@ body.running .feedback .go { font-size: 20px; line-height: 1; }
 .song-playbar #songPlayLoop[aria-pressed="false"] { opacity: .75; }
 .song-playbar b, .song-playbar #songPlayTempo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .song-playbar #songPlayRestart { font-size: 24px !important; font-weight: 700; }
+
+/* step practice: ⏸ pause (only in step practice) */
+.song-playbar #songPlayPause { display: none; }
+body.songstep .song-playbar #songPlayPause { display: inline-flex; }
+.song-playbar #songPlayPause[aria-pressed="true"] { background: #fff3cd; border-color: #b06d00; color: #b06d00; }
+body.songpaused #songPaper { box-shadow: inset 0 0 0 3px #e0b44a; }
+.song-playbar { gap: 6px !important; }
+.song-playbar .icon-btn { min-width: 40px; }
