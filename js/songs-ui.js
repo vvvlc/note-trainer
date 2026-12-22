@@ -98,6 +98,7 @@ export function initSongs(deps) {
   function openSong(s) {
     if (!s) return;
     stopListen();
+    wrongMarks = [];
     song = { ...s, _measures: rowsOf(s.measures), _notes: rowsOf(s.notes), _ref: s.reference ? rowsOf(s.reference.notes) : null };
     ui = loadUi(s);
     renderList();
@@ -184,7 +185,7 @@ export function initSongs(deps) {
     if (!b || !song) return;
     const i = Number(b.dataset.m);
     if (!ui.picking) { ui.from = i; ui.to = i; ui.picking = true; }
-    else { ui.to = i; if (ui.to < ui.from) [ui.from, ui.to] = [ui.to, ui.from]; ui.picking = false; renderScore(); }
+    else { ui.to = i; if (ui.to < ui.from) [ui.from, ui.to] = [ui.to, ui.from]; ui.picking = false; wrongMarks = []; renderScore(); }
     saveUi();
     renderSelection();
   });
@@ -246,6 +247,7 @@ export function initSongs(deps) {
         osmd.render();
       }
       lastSize = [box.clientWidth, $('#songPaper').clientHeight];
+      applyWrongMarks();
       osmd.cursor?.hide();
       if (!box.contains(measureHi)) box.appendChild(measureHi);
       measureHi.hidden = true;
@@ -273,6 +275,35 @@ export function initSongs(deps) {
   };
   try { setOpts(localStorage.getItem('nt.songopts') === '1'); } catch { setOpts(false); }
   $('#songOpts').addEventListener('click', () => setOpts($('#songOptions').hidden));
+
+  // ---------- step practice: notes played wrong are marked red on the score ----------
+  // [{ measure, q, midis }] for the current round; cleared when a round starts (restart, loop, new start) or the
+  // selection changes; put back after every redraw (rotation, end of the run).
+  let wrongMarks = [];
+  function applyWrongMarks() {
+    for (const e of document.querySelectorAll('#songScore .wrong-note')) e.classList.remove('wrong-note');
+    if (!osmd?.GraphicSheet || !wrongMarks.length) return;
+    const ML = osmd.GraphicSheet.MeasureList;
+    for (const w of wrongMarks) {
+      for (const gm of ML[w.measure - 1] || []) {
+        for (const gse of gm?.staffEntries || []) {
+          if (Math.abs(gse.sourceStaffEntry.AbsoluteTimestamp.RealValue * 4 - w.q) > 1e-6) continue;
+          for (const gve of gse.graphicalVoiceEntries) {
+            for (const n of gve.notes) {
+              const sn = n.sourceNote;
+              if (sn.isRest() || !w.midis.includes(sn.halfTone + 12)) continue; // OSMD halfTone: C0 = 0, MIDI C0 = 12
+              n.getSVGGElement?.()?.classList.add('wrong-note');
+            }
+          }
+        }
+      }
+    }
+  }
+  function markWrong(step) {
+    if (!wrongMarks.some((w) => w.q === step.q)) wrongMarks.push({ measure: step.measure, q: step.q, midis: [...step.midis] });
+    applyWrongMarks();
+  }
+  function clearWrongMarks() { wrongMarks = []; applyWrongMarks(); }
 
   // height in px of one line of music (all staves), from the drawn score
   function systemHeight() {
@@ -602,6 +633,7 @@ export function initSongs(deps) {
     const inPlace = again && document.body.classList.contains('songplay');
     if (!inPlace) { loopRound = 0; loopLast = null; }
     stopListen(inPlace);
+    clearWrongMarks(); // a new round starts clean
     const token = ++startToken;
     document.body.classList.add('songplay', 'songstep');
     $('#songResult').hidden = true;
@@ -712,6 +744,7 @@ export function initSongs(deps) {
     st.wrong++; st.wrongHere++;
     perMeasure(step.measure).wrong++;
     st.wrongNotes.push({ measure: step.measure, played: m, expected: [...step.midis] });
+    markWrong(step);
     kb.mark(m, 'bad');
     setTimeout(() => kb.keys.get(m)?.classList.remove('bad'), 500);
     const paper = $('#songPaper');

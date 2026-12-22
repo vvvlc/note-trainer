@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.22.0 — 2026-12-22
+- Songs step practice: notes you played wrong turn red on the score (they stay after the run); a new round, ↻ restart or the next 🔁 loop round starts without red notes
+
 ## 2.21.0 — 2026-12-21
 - Songs: ⚙ "The app plays the other hand" (with Left or Right): in Listen the app plays only the other hand so you can play yours along; in Step, each note or chord you play brings in the other hand up to your next note, at the song tempo (on the piano or the phone). The piano echoing those notes is never counted as your mistake
 
