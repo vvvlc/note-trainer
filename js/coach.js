@@ -90,7 +90,7 @@ export function coachTips({ S, runs, daily, weak, weakRhythms }) {
   }
 
   // Rhythm.
-  const rh = last7.filter((r) => r.type === 'rhythm');
+  const rh = last7.filter((r) => r.type === 'rhythm' && !r.ladder);
   const ra = acc(rh);
   if (ra && ra.n >= 8) {
     const errs = rh.filter((r) => r.meanErr != null);

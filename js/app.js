@@ -1,6 +1,7 @@
 // App shell: navigation, piano connection, settings, practice runs, daily session and progress view.
 import { noteName, midiName, makeNote } from './music.js';
-import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory } from './store.js';
+import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, exportAll, importAll, resetHistory, loadLadder, saveLadder } from './store.js';
+import { LadderExercise, LADDER_CELLS, cellState, mastered } from './ladder.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
 import { playNote, unlockAudio, setSoundSink, audioInfo } from './audio.js';
@@ -100,6 +101,7 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'review-notes') ex = new NotesExercise(env, { mode: 'review', ...opts });
   else if (kind === 'rhythm') ex = new RhythmExercise(env, opts);
   else if (kind === 'review-rhythm') ex = new RhythmExercise(env, { ...opts, review: true });
+  else if (kind === 'ladder') ex = new LadderExercise(env, opts);
   else if (kind === 'calibrate') ex = new LatencyCalibration(env);
   else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
@@ -201,6 +203,7 @@ function showRunSummary(r) {
   } else if (r.rhythm) {
     const tend = r.meanErr == null ? '' : ` · timing ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
     detail = `${r.correct} of ${r.rounds} patterns clean · avg score ${Math.round(r.avgScore || 0)}%${tend}`;
+    if (r.ladderNote) detail += `<div>${r.ladderNote}</div>`;
   } else {
     detail = `${r.correct} of ${r.rounds} correct · avg ${fmtSec(r.avgMs)} · best streak ${r.bestStreak}`;
   }
@@ -304,8 +307,21 @@ function renderHome() {
   $('#dailyStatus').innerHTML = doneToday(daily)
     ? `<b>✓ Done today</b><small>🔥 ${streak}-day streak</small>`
     : `<b>Start ▶</b><small>${streak ? `🔥 ${streak}-day streak` : 'Build a streak'}</small>`;
+  renderLadder();
   updateMistakeBadge();
 }
+
+function renderLadder() {
+  const all = loadLadder();
+  $('#ladderPanel').hidden = selectedExercise() !== 'ladder';
+  $('#ladderCell').innerHTML = LADDER_CELLS.map((c) => {
+    const st = cellState(all, c.id);
+    return `<option value="${c.id}">${mastered(st) ? '★ ' : ''}${c.say} · ${st.bpm} BPM</option>`;
+  }).join('');
+  $('#ladderCell').value = all.cell || LADDER_CELLS[0].id;
+}
+document.querySelectorAll('[name=ex]').forEach((r) => r.addEventListener('change', renderLadder));
+$('#ladderCell').addEventListener('change', (e) => saveLadder({ ...loadLadder(), cell: e.target.value }));
 
 function updateMistakeBadge() {
   $('#mistakeCount').textContent = weakNoteCount() + weakRhythmCount();

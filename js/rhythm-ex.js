@@ -82,7 +82,7 @@ export class RhythmExercise {
     if (this.review && this.queue.length === 0) return this.finish();
     const R = this.S.rhythm;
     const item = this.review ? this.queue.shift() : null;
-    const pattern = item?.weak || generatePattern({ level: R.level, beats: R.beats, measures: R.measures });
+    const pattern = item?.weak || this.makePattern(R);
     const beatMs = 60000 / R.bpm;
     const sixteenth = beatMs / 4;
     const patMs = patternLength(pattern) * sixteenth;
@@ -120,6 +120,13 @@ export class RhythmExercise {
     this.later(() => this.evaluate(), c.endAt);
   }
 
+  // hooks for variants (see ladder.js)
+  makePattern(R) { return generatePattern({ level: R.level, beats: R.beats, measures: R.measures }); }
+  syllableMode() { return null; }
+  afterRound() { return ''; }
+  logExtra() { return {}; }
+  recordExtra() { return {}; }
+
   schedulePattern(t0, pattern, sixteenth, withClicks) {
     for (const e of onsets(pattern)) tick(perfToAudio(t0 + e.pos * sixteenth), 0.6);
     if (withClicks) {
@@ -149,7 +156,7 @@ export class RhythmExercise {
 
   draw(result = null, cursor = null) {
     const c = this.cur;
-    const opts = { cursor };
+    const opts = { cursor, syllables: this.syllableMode(result) };
     if (result) {
       opts.states = result.res.map((r) => r.grade);
       const toPos = (t) => (t - c.playStart) / c.sixteenth;
@@ -184,23 +191,26 @@ export class RhythmExercise {
     run.scores.push(r.score);
     if (r.meanErr != null) { run.errs.push(r.meanErr); run.absErrs.push(r.meanAbsErr); }
     if (r.pass) run.correct++;
-    if (c.isWeak) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
-    else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
-    if (!r.pass) {
+    if (this.saveMistakes !== false) {
+      if (c.isWeak) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
+      else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
+    }
+    const note = this.afterRound(c, r);
+    if (!r.pass && this.saveMistakes !== false) {
       run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
       (this.failed ||= new Map()).set(patternId(c.pattern), c.pattern);
     }
     this.ui.mistakesChanged?.();
     this.draw(r);
-    this.updateScore();
+    if (this.saveMistakes !== false) this.updateScore(); // variants update it in afterRound
     this.ui.flash(r.pass);
     const tend = r.meanErr == null ? '' : Math.abs(r.meanErr) < 20 ? ' · right on the beat' : ` · ${Math.round(Math.abs(r.meanErr))} ms ${r.meanErr > 0 ? 'late' : 'early'}`;
-    if (r.pass) this.ui.feedback(`<span class="ok">✓ ${r.score}%${tend}</span>`);
+    if (r.pass) this.ui.feedback(`<span class="ok">✓ ${r.score}%${tend}</span>${note ? ` <span class="muted">${note}</span>` : ''}`);
     else {
       const bits = [];
       if (r.miss) bits.push(`${r.miss} missed`);
       if (r.extra) bits.push(`${r.extra} extra`);
-      this.ui.feedback(`<span class="bad">✗ ${bits.join(', ')}${tend}</span>`);
+      this.ui.feedback(`<span class="bad">✗ ${bits.join(', ')}${tend}</span>${note ? ` <span class="muted">${note}</span>` : ''}`);
     }
     this.timers.push(setTimeout(() => this.next(), r.pass ? 1600 : 2600));
   }
@@ -211,6 +221,7 @@ export class RhythmExercise {
     const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : { key: 'latency', ms: this.S.rhythm.latency || 0, soundsOnPiano: null };
     this.roundSeq++;
     logRhythmRound({
+      ...this.logExtra(),
       runId: this.ctx.id, runType: this.review ? 'review' : 'rhythm', roundSeq: this.roundSeq, t: c.wall0,
       roundStartRunMs: this.ctx.off(c.perf0), patternId: patternId(c.pattern), pattern: c.pattern, isRetryPattern: c.isWeak,
       bpm: Math.round(60000 / c.beatMs), beats: c.pattern.beats, measures: c.pattern.measures, level: this.review ? null : this.S.rhythm.level,
@@ -266,6 +277,7 @@ export class RhythmExercise {
       rounds: r.rounds, correct: r.correct, avgScore: avg(r.scores), meanErr: avg(r.errs), meanAbsErr: avg(r.absErrs),
       avgMs: null, mistakes: r.mistakes, sessionId: this.sessionId, settings: { ...this.S.rhythm },
       ...this.ctx.end(this.settingsInEffect()),
+      ...this.recordExtra(),
     };
     if (r.rounds > 0) addRun(this.record);
     this.record.retryPatterns = [...(this.failed?.values() || [])]; // for "Retry these mistakes" (not saved with the run)

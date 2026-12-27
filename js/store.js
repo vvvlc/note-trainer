@@ -8,6 +8,7 @@ const K_WEAK_RHYTHM = 'nt.weakRhythm.v1';
 const K_DAILY = 'nt.daily.v1';
 const K_GAMES = 'nt.games.v1';
 const K_SONGPROG = 'nt.songprog.v1';
+const K_LADDER = 'nt.ladder.v1';
 
 export const DEFAULTS = {
   // sight reading
@@ -100,6 +101,10 @@ export function saveDailyRecord(rec) {
 export const loadGames = () => read(K_GAMES, {});
 export const saveGames = (g) => write(K_GAMES, g);
 
+// 16th ladder: { cell: selected id, cells: { [id]: { bpm, ok, bad, top: [bool] } } }
+export const loadLadder = () => read(K_LADDER, {});
+export const saveLadder = (l) => write(K_LADDER, l);
+
 // Song practice results: { [songId]: [{ t, mode: 'step', from, to, hands, steps, wrong, slow, ms, measures: { [number]: { wrong, slow } } }] }
 export const loadSongProgress = () => read(K_SONGPROG, {});
 export const saveSongProgress = (p) => { write(K_SONGPROG, p); bumpDataVersion(); };
@@ -109,7 +114,7 @@ export async function exportAll() {
   const log = await dumpLog();
   return {
     app: 'note-trainer', version: 3, exported: new Date().toISOString(),
-    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(), songProgress: loadSongProgress(),
+    settings: loadSettings(), runs: read(K_RUNS, []), weak: loadWeak(), weakRhythms: loadWeakRhythms(), daily: loadDaily(), games: loadGames(), songProgress: loadSongProgress(), ladder: loadLadder(),
     attempts: log.attempts, rhythmRounds: log.rhythmRounds,
     songs: await listSongs(),
   };
@@ -125,6 +130,7 @@ export async function importAll(data) {
   if (Array.isArray(data.daily)) write(K_DAILY, data.daily);
   if (data.games) write(K_GAMES, data.games);
   if (data.songProgress) write(K_SONGPROG, data.songProgress);
+  if (data.ladder) write(K_LADDER, data.ladder);
   await replaceLog({ attempts: data.attempts || [], rhythmRounds: data.rhythmRounds || [] });
   if (Array.isArray(data.songs)) await replaceSongs(data.songs);
   bumpDataVersion();
@@ -138,5 +144,6 @@ export async function resetHistory() {
   write(K_DAILY, []);
   write(K_GAMES, {});
   write(K_SONGPROG, {});
+  write(K_LADDER, {});
   bumpDataVersion();
 }

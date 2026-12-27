@@ -88,7 +88,7 @@ const REST_GLYPH = { 16: '&#x1D13B;', 8: '&#x1D13C;', 4: '&#x1D13D;', 2: '&#x1D1
 /**
  * states: per onset index: pending | good | ok | miss ; taps: [{ pos (16ths, float) }] drawn as markers
  */
-export function renderRhythm(p, { states = [], taps = [], cursor = null } = {}) {
+export function renderRhythm(p, { states = [], taps = [], cursor = null, syllables = null } = {}) {
   const left = 74;
   const measureLen = p.beats * 4;
   const total = patternLength(p);
@@ -120,7 +120,7 @@ export function renderRhythm(p, { states = [], taps = [], cursor = null } = {}) 
   // beat ticks to help reading
   for (let b = 0; b < total / 4; b++) {
     const bx = xOf(b * 4);
-    parts.push(`<text x="${bx}" y="${LINE_Y + 44}" class="beat-num">${(b % p.beats) + 1}</text>`);
+    parts.push(`<text x="${bx}" y="${LINE_Y + (syllables ? 58 : 44)}" class="beat-num">${(b % p.beats) + 1}</text>`);
   }
   if (cursor != null) {
     const cx = xOf(Math.min(cursor, total));
@@ -172,11 +172,26 @@ export function renderRhythm(p, { states = [], taps = [], cursor = null } = {}) 
       }
     }
   }
+  // counting syllables: the four 16th slots of a beat spell "ko-lo-běž-ka" (grey = say it silently, don't tap);
+  // a quarter note is "tá". Mode 'full' = all, 'first' = only the first one of each beat, 'none' = nothing.
+  if (syllables === 'full' || syllables === 'first') {
+    for (const c of p.cells) {
+      const quarter = c.ev.length === 1 && c.ev[0][0] === 4;
+      for (let k = 0; k < (quarter || syllables === 'first' ? 1 : 4); k++) {
+        const pos = c.pos + k;
+        const i = evs.filter((e) => !e.rest).findIndex((e) => e.pos === pos);
+        const now = cursor != null && cursor >= pos && cursor < pos + (quarter ? 4 : 1);
+        const cls = i < 0 ? 'silent' : states[i] || 'say';
+        parts.push(`<text x="${xOf(pos)}" y="${LINE_Y + 40}" class="syl syl-${cls}${now ? ' now' : ''}">${quarter ? 'tá' : ['ko', 'lo', 'běž', 'ka'][k]}</text>`);
+      }
+    }
+  }
   for (const t of taps) {
     const tx = xOf(t.pos);
-    parts.push(`<path d="M${tx} ${LINE_Y + 18} l -4 7 h 8 z" class="tap tap-${t.cls}"/>`);
+    const ty = LINE_Y + 18;
+    parts.push(`<path d="M${tx} ${ty} l -4 7 h 8 z" class="tap tap-${t.cls}"/>`);
   }
-  return `<svg class="rhythm" viewBox="0 ${LINE_Y - 60} ${width} 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rhythm pattern">${parts.join('')}</svg>`;
+  return `<svg class="rhythm" viewBox="0 ${LINE_Y - 60} ${width} ${syllables ? 140 : 130}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rhythm pattern">${parts.join('')}</svg>`;
 }
 
 // ---------- evaluation ----------

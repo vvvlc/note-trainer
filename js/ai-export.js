@@ -25,6 +25,7 @@ export const README = {
     review: 'Retry mistakes. Notes review: prompts are built around weak notes (see weakItems) mixed with ordinary notes from the normal range, using the normal sight or ear settings for that clef/kind. Rhythm review: failed rhythm patterns, each paired with a freshly generated pattern. runs.type is "review" for both; runs.isRhythm tells them apart; attempts.kind tells sight vs ear prompts.',
     game: 'Hidden Melody. The player reads a public-domain tune note by note (one note = one prompt, kind "game"). A wrong key resets the combo and the player stays on that note until it is played correctly (every key is logged). Optional time per note: when it runs out the note counts as missed (timeout) and the game moves on. Each tune is one run.',
     rhythm: 'Rhythm. A 1–2 bar pattern is shown (optionally played once first: "demo"), then a one-bar count-in, then the player taps it on any key or the TAP pad while a metronome clicks. Only tap onset times matter.',
+    ladder: '16th ladder (runs.type rhythm, rhythmRounds.ladderCell set): one 4/4 bar with one 16th-note cell mixed with quarters, counted aloud as ko-lo-běž-ka. 3 passes in a row +5 BPM, 2 fails in a row -5 BPM, 40–70 BPM; all syllables up to 50, first only up to 60, none above. Its fails are not added to the weak rhythms.',
     daily: 'Daily practice runs the parts sight → ear → rhythm → review for set minutes; every part creates normal runs that share runs.sessionId.',
   },
   timing: {
@@ -144,6 +145,8 @@ const ROUND_COLS = [
   ['latencyKey', 'Which calibrated latency applied: latency (sounds from the phone) or latencyPiano (sounds from the piano).', 'latency | latencyPiano'],
   ['latencyMs', 'Latency subtracted from every tap.', 'ms'],
   ['soundsOnPiano', 'Clicks/notes played on the piano.', 'boolean | null'],
+  ['ladderCell', '16th ladder: the one-beat rhythm being practised (durations in 16ths); null in other rhythm rounds.', 'text | null'],
+  ['syllableHelp', '16th ladder: which counting syllables were shown before the result.', 'full | first | none | null'],
   ['beatMs', 'Length of one beat.', 'ms'],
   ['goodWindowMs', '|offset| ≤ this = good.', 'ms'],
   ['okWindowMs', '|offset| ≤ this = ok, beyond = miss.', 'ms'],

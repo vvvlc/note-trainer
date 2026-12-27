@@ -15,6 +15,7 @@ It's plain HTML/CSS/JS with no build step and no backend. It can be installed as
 | 🎧 Ear training | The app plays a note (or chord, or melody) and you play the same note; optional reference C |
 | 🎵 Hidden Melody | A game: read a mystery tune note by note; the title appears as you go and the piano plays the melody at the end. Combo, stars and best scores |
 | 🥁 Rhythm | Read a rhythm (levels 1–4, 3/4 or 4/4, 40–160 BPM), hear it, count in, play it on any key or the TAP pad; scored to the millisecond with latency calibration |
+| 🪜 16th ladder | One 16th rhythm at a time, counted as ko-lo-běž-ka; tempo follows your results, syllables fade |
 | 🔁 Mistakes | Every wrong note, timeout and failed rhythm is saved, comes back later in the run and in the daily review, and weak notes show up more often |
 | 📈 Progress | Coach tips with one-tap setting changes, 28-day practice calendar, daily, weekly and monthly accuracy per skill, weakest notes, common confusions |
 | 💾 Data | Stored on the device (settings and runs in localStorage, the per-answer log in IndexedDB); export/import a JSON backup |
