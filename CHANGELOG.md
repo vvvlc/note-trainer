@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.23.1 — 2026-12-27
+- 🪜 16ths: the count-in now follows the demo without a pause, so the beat stays steady
+
 ## 2.23.0 — 2026-12-27
 - 🪜 16ths: new ladder exercise. One 16th rhythm at a time, counted as ko-lo-běž-ka, tempo 40–70 BPM follows your results and the syllables fade as you speed up
 

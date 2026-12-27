@@ -64,6 +64,8 @@ export class LadderExercise extends RhythmExercise {
 
   makePattern() { return ladderPattern(this.cell); }
 
+  demoGap() { return 0; } // the count-in follows the demo on the very next beat, so the pulse never breaks
+
   syllableMode(result) { return result ? 'full' : this.help; }
 
   updateScore() {

@@ -99,7 +99,7 @@ export class RhythmExercise {
       c.demoStart = t;
       this.schedulePattern(t, pattern, sixteenth, R.metronome);
       this.later(() => this.phase('demo', c.demoStart), t);
-      t += patMs + beatMs;
+      t += patMs + this.demoGap(beatMs);
     } else {
       this.ui.feedback('<span class="muted">Read the rhythm…</span>');
     }
@@ -123,6 +123,7 @@ export class RhythmExercise {
   // hooks for variants (see ladder.js)
   makePattern(R) { return generatePattern({ level: R.level, beats: R.beats, measures: R.measures }); }
   syllableMode() { return null; }
+  demoGap(beatMs) { return beatMs; } // silence between the demo and the count-in
   afterRound() { return ''; }
   logExtra() { return {}; }
   recordExtra() { return {}; }
