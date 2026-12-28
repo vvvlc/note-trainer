@@ -40,7 +40,11 @@ export function audio() {
 // Call from a user gesture (Start button) so audio is allowed to play.
 export const unlockAudio = () => audio();
 
-const outLatency = () => (ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0);
+// Extra delay the browser doesn't report (mostly Bluetooth headphones / speakers), set by ear in Settings.
+let shift = () => 0;
+export const setSoundShift = (fn) => { shift = fn; };
+
+const outLatency = () => (ctx ? (ctx.outputLatency || ctx.baseLatency || 0) + shift() / 1000 : 0);
 
 // performance.now() time (ms) at which a sound scheduled at audio time t is heard.
 export function audioToPerf(t) {

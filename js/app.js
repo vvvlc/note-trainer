@@ -4,7 +4,7 @@ import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, expor
 import { LadderExercise, LADDER_CELLS, cellState, mastered } from './ladder.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
-import { playNote, unlockAudio, setSoundSink, audioInfo } from './audio.js';
+import { playNote, unlockAudio, setSoundSink, setSoundShift, audioInfo } from './audio.js';
 import { setStorageErrorHandler, storageStatus, onDataChange, getDataVersion } from './log.js';
 import { buildAiExport } from './ai-export.js';
 import { initRecorder } from './recorder-ui.js';
@@ -20,6 +20,7 @@ import { RUNNING_VERSION, CHANGELOG, watchForUpdates, justUpdatedFrom, changelog
 const $ = (s) => document.querySelector(s);
 const S = loadSettings();
 const midi = new MidiHub();
+setSoundShift(() => S.rhythm.soundShift || 0);
 
 let activeEx = null; // exercise receiving notes
 let session = null; // DailySession while running
@@ -454,7 +455,7 @@ function refreshSettingsUi() {
   for (const o of form.querySelectorAll('output[data-for]')) {
     const v = getPath(S, o.dataset.for);
     const f = o.dataset.fmt;
-    o.textContent = f === 'sec' ? (v > 0 ? `${v} s` : 'no limit') : f === 'min' ? `${v} min` : f === 'bpm' ? `${v} BPM` : v;
+    o.textContent = f === 'sec' ? (v > 0 ? `${v} s` : 'no limit') : f === 'min' ? `${v} min` : f === 'bpm' ? `${v} BPM` : f === 'ms' ? `${v || 0} ms` : v;
   }
   const D = S.daily;
   $('#dailyTotal').textContent = `${D.sight + D.ear + D.rhythm + D.review} min`;

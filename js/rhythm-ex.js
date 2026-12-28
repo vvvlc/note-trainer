@@ -250,7 +250,7 @@ export class RhythmExercise {
     const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : null;
     const R = this.S.rhythm;
     return { bpm: R.bpm, level: this.review ? null : R.level, beats: R.beats, measures: R.measures, demo: R.demo, metronome: R.metronome, slidingBar: R.cursor !== false,
-      clickSound: R.clickSound, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
+      clickSound: R.clickSound, soundShiftMs: R.soundShift || 0, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
       soundsOnPiano: lat?.soundsOnPiano ?? null };
   }
 

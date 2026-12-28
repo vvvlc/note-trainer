@@ -259,6 +259,9 @@
           <p class="hint">Read the rhythm, listen to the count-in, then play it on any key (or the TAP pad).</p>
           <label>Tempo <output data-for="rhythm.bpm" data-fmt="bpm"></output>
             <input type="range" name="rhythm.bpm" min="40" max="160" step="5"></label>
+          <label>Play phone sounds earlier <output data-for="rhythm.soundShift" data-fmt="ms"></output>
+            <input type="range" name="rhythm.soundShift" min="0" max="400" step="10"></label>
+          <p class="hint">For Bluetooth headphones or speakers: if the click comes after the sliding bar reaches the note, raise this until they match.</p>
           <label>Level
             <select name="rhythm.level">
               <option value="1">1 · Quarter, half &amp; whole notes</option>

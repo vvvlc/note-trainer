@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.24.0 — 2026-12-28
+- Settings → Rhythm: new "Play phone sounds earlier" slider, to line up the click with the sliding bar on Bluetooth headphones or speakers
+
 ## 2.23.1 — 2026-12-27
 - 🪜 16ths: the count-in now follows the demo without a pause, so the beat stays steady
 
