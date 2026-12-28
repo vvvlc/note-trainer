@@ -3,6 +3,7 @@
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
 ## 2.24.0 — 2026-12-28
+- Rhythm and 🪜 16ths: ⏸ Pause, ↻ Retry and 🔁 Loop buttons. Repeated patterns do not move the ladder tempo
 - Settings → Rhythm: new "Play phone sounds earlier" slider, to line up the click with the sliding bar on Bluetooth headphones or speakers
 
 ## 2.23.1 — 2026-12-27

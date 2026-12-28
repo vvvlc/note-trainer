@@ -135,6 +135,7 @@ const ROUND_COLS = [
   ['roundStartRunMs', 'Round start, ms from run start.', 'ms'],
   ['patternId', 'Canonical pattern: "<beats>/<measures>:" then cells separated by |, durations in 16ths, r = rest (e.g. 4/1:4|2.2|r4|4).', 'text'],
   ['isRetryPattern', 'Pattern came from the weak-rhythm list.', 'boolean'],
+  ['isRepeat', 'The same pattern replayed with Retry or Loop (2.24.0+).', 'boolean | null'],
   ['bpm', 'Tempo.', 'beats per minute'],
   ['beats', 'Beats per bar.', '3 | 4'],
   ['measures', 'Bars in the pattern.', '1 | 2'],

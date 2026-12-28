@@ -106,6 +106,8 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'calibrate') ex = new LatencyCalibration(env);
   else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
+  $('#rhPause').textContent = '⏸ Pause';
+  $('#rhLoop').setAttribute('aria-pressed', 'false');
   setupInputs(ex);
   ui.actions(''); // no buttons left over from the previous result (e.g. "Retry this rhythm")
   ex.start();
@@ -119,6 +121,8 @@ function setupInputs(ex) {
     if (r) kb.build(Math.floor(r[0] / 12) * 12, Math.floor(r[1] / 12) * 12 + 11);
   }
   const noPiano = !midi.connected;
+  $('#rhythmBar').hidden = !(ex && ex.type === 'rhythm');
+  $('#rhPause').hidden = !!session; // daily practice has its own Pause
   $('#tapPad').hidden = !(rhythmish && (noPiano || S.alwaysKeyboard));
   const kbNeeded = ex?.needsKeyboard ?? true;
   $('#keyboardWrap').hidden = rhythmish || !kbNeeded || !(noPiano || S.alwaysKeyboard);
@@ -422,6 +426,21 @@ $('#dailyBtn').addEventListener('click', startDaily);
 $('#pauseBtn').addEventListener('click', () => (session?.paused ? session.resume() : session?.pause()));
 $('#quitBtn').addEventListener('click', () => {
   if (session && confirm('End today\'s practice now? It will not count as complete.')) session.quit();
+});
+
+// ---------- rhythm: pause / retry / loop ----------
+const rhythmEx = () => (activeEx?.type === 'rhythm' ? activeEx : null);
+const showPause = () => { $('#rhPause').textContent = rhythmEx()?.paused ? '▶ Resume' : '⏸ Pause'; };
+$('#rhPause').addEventListener('click', () => {
+  const ex = rhythmEx();
+  if (!ex) return;
+  if (ex.paused) ex.resume(); else ex.pause();
+  showPause();
+});
+$('#rhRetry').addEventListener('click', () => { rhythmEx()?.retry(); showPause(); });
+$('#rhLoop').addEventListener('click', () => {
+  const ex = rhythmEx();
+  if (ex) $('#rhLoop').setAttribute('aria-pressed', String(ex.toggleLoop()));
 });
 
 // ---------- settings ----------

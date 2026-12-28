@@ -56,10 +56,27 @@ export class LadderExercise extends RhythmExercise {
       demo: this.help === 'full', metronome: true, cursor: this.help !== 'none' } };
   }
 
-  next() {
-    if (!this.ended && this.run.rounds > 0 && Date.now() - this.run.start >= RUN_MS) return this.finish();
+  pause() {
+    if (this.paused) return;
+    this.pausedAt = Date.now();
+    super.pause();
+  }
+
+  resume() {
+    if (this.paused) this.pausedMs = (this.pausedMs || 0) + Date.now() - this.pausedAt;
+    super.resume();
+  }
+
+  retry() {
+    if (this.paused) this.pausedMs = (this.pausedMs || 0) + Date.now() - this.pausedAt;
+    super.retry();
+  }
+
+  next(again = null) {
+    if (this.paused) return;
+    if (!this.ended && this.run.rounds > 0 && Date.now() - this.run.start - (this.pausedMs || 0) >= RUN_MS) return this.finish();
     this.applySettings();
-    super.next();
+    super.next(again);
   }
 
   makePattern() { return ladderPattern(this.cell); }
@@ -76,14 +93,15 @@ export class LadderExercise extends RhythmExercise {
 
   afterRound(c, r) {
     const before = this.st.bpm;
-    this.st = advance(this.st, r.pass);
+    // a repeated pattern is practice only: it doesn't move the tempo or count towards mastery
+    if (!c.repeat) this.st = advance(this.st, r.pass);
     const all = loadLadder();
     saveLadder({ ...all, cell: this.cell.id, cells: { ...all.cells, [this.cell.id]: this.st } });
     const ons = onsets(c.pattern);
     const name = (i) => (ons[i].d === 4 ? `tá (beat ${ons[i].pos / 4 + 1})` : `${SYLLABLES[ons[i].pos % 4]} (beat ${Math.floor(ons[i].pos / 4) + 1})`);
     const missed = r.res.map((x, i) => (x.grade === 'miss' ? name(i) : null)).filter(Boolean);
     const off = r.res.map((x, i) => (x.grade === 'ok' ? `${name(i)} ${x.err > 0 ? 'late' : 'early'}` : null)).filter(Boolean);
-    const notes = [];
+    const notes = c.repeat ? ['repeat: tempo unchanged'] : [];
     if (missed.length) notes.push(`missed: ${missed.slice(0, 3).join(', ')}`);
     else if (off.length) notes.push(off.slice(0, 2).join(', '));
     if (this.st.bpm !== before) notes.push(`${this.st.bpm > before ? '⬆' : '⬇'} ${this.st.bpm} BPM, ${HELP_TEXT[helpFor(this.st.bpm)]}`);

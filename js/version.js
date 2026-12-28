@@ -6,6 +6,7 @@ self.APP_CHANGELOG = [
   {
     version: '2.24.0', date: '2026-12-28',
     items: [
+      'Rhythm and 🪜 16ths: ⏸ Pause, ↻ Retry and 🔁 Loop buttons. Repeated patterns do not move the ladder tempo',
       'Settings → Rhythm: new "Play phone sounds earlier" slider, to line up the click with the sliding bar on Bluetooth headphones or speakers',
     ],
   },

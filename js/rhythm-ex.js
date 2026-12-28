@@ -54,6 +54,9 @@ export class RhythmExercise {
     this.cur = null;
     this.ctx = new RunContext(env, this.review ? 'review' : 'rhythm');
     this.roundSeq = 0;
+    this.paused = false;
+    this.looping = false;
+    this.repeats = 0; // scored rounds that replayed a pattern (↻ / 🔁): they don't use up the run
     this.run = { start: this.ctx.startMs, rounds: 0, correct: 0, scores: [], errs: [], absErrs: [], mistakes: [] };
   }
 
@@ -76,17 +79,55 @@ export class RhythmExercise {
     this.next();
   }
 
-  next() {
-    if (this.ended) return;
-    if (this.stopping || (this.roundsLimit > 0 && this.run.rounds >= this.roundsLimit)) return this.finish();
-    if (this.review && this.queue.length === 0) return this.finish();
+  // ---------- pause / retry / loop ----------
+  // Drop the round in progress (it is not scored) and everything scheduled for it.
+  abort() {
+    this.clearTimers();
+    stopAll();
+    if (this.cur) this.cur.done = true;
+  }
+
+  pause() {
+    if (this.ended || this.paused) return;
+    this.paused = true;
+    this.abort();
+    this.draw();
+    this.ui.feedback('<span class="muted">⏸ Paused</span>');
+  }
+
+  resume() {
+    if (this.ended || !this.paused) return;
+    this.paused = false;
+    const c = this.cur;
+    this.next(c && (!c.scored || this.looping) ? c : null);
+  }
+
+  /** Play the current pattern again from the count-in. */
+  retry() {
+    if (this.ended || !this.cur) return;
+    this.paused = false;
+    this.abort();
+    this.next(this.cur);
+  }
+
+  toggleLoop() {
+    this.looping = !this.looping;
+    return this.looping;
+  }
+
+  next(again = null) {
+    if (this.ended || this.paused) return;
+    if (!again && this.looping && this.cur?.scored) again = this.cur;
+    if (this.stopping) return this.finish();
+    if (!again && this.roundsLimit > 0 && this.run.rounds - this.repeats >= this.roundsLimit) return this.finish();
+    if (!again && this.review && this.queue.length === 0) return this.finish();
     const R = this.S.rhythm;
-    const item = this.review ? this.queue.shift() : null;
-    const pattern = item?.weak || this.makePattern(R);
+    const item = !again && this.review ? this.queue.shift() : null;
+    const pattern = again?.pattern || item?.weak || this.makePattern(R);
     const beatMs = 60000 / R.bpm;
     const sixteenth = beatMs / 4;
     const patMs = patternLength(pattern) * sixteenth;
-    const c = this.cur = { pattern, isWeak: !!item?.weak, beatMs, sixteenth, patMs, taps: [], tapMeta: [], ignored: [], phase: 'read', done: false,
+    const c = this.cur = { pattern, isWeak: again ? again.isWeak : !!item?.weak, repeat: !!again && (again.scored || again.repeat), beatMs, sixteenth, patMs, taps: [], tapMeta: [], ignored: [], phase: 'read', done: false,
       perf0: performance.now(), wall0: Date.now(), demo: !!R.demo, metronome: !!R.metronome, slidingBar: R.cursor !== false };
     this.updateScore();
     this.ui.kb.clearMarks();
@@ -184,20 +225,23 @@ export class RhythmExercise {
     const c = this.cur;
     if (!c || c.done) return;
     c.done = true;
+    c.scored = true;
     cancelAnimationFrame(this.raf);
     const r = evaluate(c.expected, c.taps, c.beatMs);
     this.logRound(c, r);
     const run = this.run;
     run.rounds++;
+    if (c.repeat) this.repeats++;
     run.scores.push(r.score);
     if (r.meanErr != null) { run.errs.push(r.meanErr); run.absErrs.push(r.meanAbsErr); }
     if (r.pass) run.correct++;
-    if (this.saveMistakes !== false) {
+    // a repeated pattern doesn't change the saved weak rhythms
+    if (this.saveMistakes !== false && !c.repeat) {
       if (c.isWeak) bumpWeakRhythm(c.pattern, r.pass ? -1 : +1);
       else if (!r.pass) bumpWeakRhythm(c.pattern, +2);
     }
     const note = this.afterRound(c, r);
-    if (!r.pass && this.saveMistakes !== false) {
+    if (!r.pass && this.saveMistakes !== false && !c.repeat) {
       run.mistakes.push({ kind: 'rhythm', pattern: patternId(c.pattern), miss: r.miss, extra: r.extra, t: Date.now() });
       (this.failed ||= new Map()).set(patternId(c.pattern), c.pattern);
     }
@@ -224,7 +268,7 @@ export class RhythmExercise {
     logRhythmRound({
       ...this.logExtra(),
       runId: this.ctx.id, runType: this.review ? 'review' : 'rhythm', roundSeq: this.roundSeq, t: c.wall0,
-      roundStartRunMs: this.ctx.off(c.perf0), patternId: patternId(c.pattern), pattern: c.pattern, isRetryPattern: c.isWeak,
+      roundStartRunMs: this.ctx.off(c.perf0), patternId: patternId(c.pattern), pattern: c.pattern, isRetryPattern: c.isWeak, isRepeat: c.repeat,
       bpm: Math.round(60000 / c.beatMs), beats: c.pattern.beats, measures: c.pattern.measures, level: this.review ? null : this.S.rhythm.level,
       demo: c.demo, metronome: c.metronome, slidingBar: c.slidingBar, latencyKey: lat.key, latencyMs: lat.ms, soundsOnPiano: lat.soundsOnPiano,
       beatMs: c.beatMs, goodWindowMs: r.goodWindow, okWindowMs: r.okWindow,
@@ -242,7 +286,7 @@ export class RhythmExercise {
 
   updateScore() {
     const r = this.run;
-    const label = this.roundsLimit > 0 ? `${Math.min(r.rounds + 1, this.roundsLimit)} / ${this.roundsLimit}` : `#${r.rounds + 1}`;
+    const label = this.roundsLimit > 0 ? `${Math.min(r.rounds - (this.repeats || 0) + 1, this.roundsLimit)} / ${this.roundsLimit}` : `#${r.rounds + 1}`;
     this.ui.score({ label, ok: r.correct, bad: r.rounds - r.correct, streak: null });
   }
 

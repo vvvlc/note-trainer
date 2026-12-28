@@ -276,6 +276,10 @@ table.summary td { border-color: #e3e0d6; }
 .syl-ok { fill: #d08a12; }
 .syl-miss { fill: #c8322f; }
 .syl.now { fill: var(--accent); font-size: 16px; }
+.rhythm-bar { display: flex; gap: 8px; flex: none; }
+.rhythm-bar[hidden] { display: none; }
+.rhythm-bar button { flex: 1; }
+.rhythm-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 #ladderPanel { margin: 8px 0; }
 #ladderPanel select { width: 100%; }
 .rh-head { fill: var(--ink); }
