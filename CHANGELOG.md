@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.25.0 — 2026-12-28
+- 🪜 16ths: new Mix choice (16ths with eighths and rests), and the whole word (koloběžka) instead of only “ko” at 55–60 BPM
+
 ## 2.24.0 — 2026-12-28
 - Rhythm and 🪜 16ths: ⏸ Pause, ↻ Retry and 🔁 Loop buttons. Repeated patterns do not move the ladder tempo
 - Settings → Rhythm: new "Play phone sounds earlier" slider, to line up the click with the sliding bar on Bluetooth headphones or speakers

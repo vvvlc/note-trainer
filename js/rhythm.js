@@ -81,6 +81,7 @@ export function events(p) {
 export const onsets = (p) => events(p).filter((e) => !e.rest);
 
 // ---------- rendering ----------
+const SLOTS = ['ko', 'lo', 'běž', 'ka'];
 const LINE_Y = 70;
 const STEM = 34;
 const REST_GLYPH = { 16: '&#x1D13B;', 8: '&#x1D13C;', 4: '&#x1D13D;', 2: '&#x1D13E;', 1: '&#x1D13F;' };
@@ -173,17 +174,25 @@ export function renderRhythm(p, { states = [], taps = [], cursor = null, syllabl
     }
   }
   // counting syllables: the four 16th slots of a beat spell "ko-lo-běž-ka" (grey = say it silently, don't tap);
-  // a quarter note is "tá". Mode 'full' = all, 'first' = only the first one of each beat, 'none' = nothing.
-  if (syllables === 'full' || syllables === 'first') {
+  // eighths are "tá-ta", a quarter "tá". Mode 'full' = a syllable per slot, 'word' = one word per 16th beat.
+  if (syllables === 'full' || syllables === 'word') {
+    const sounding = evs.filter((e) => !e.rest);
+    const label = (pos, text, x, span) => {
+      const i = sounding.findIndex((e) => e.pos === pos);
+      const now = cursor != null && cursor >= pos && cursor < pos + span;
+      const cls = i < 0 ? 'silent' : states[i] || 'say';
+      parts.push(`<text x="${x}" y="${LINE_Y + 40}" class="syl syl-${cls}${now ? ' now' : ''}">${text}</text>`);
+    };
     for (const c of p.cells) {
-      const quarter = c.ev.length === 1 && c.ev[0][0] === 4;
-      for (let k = 0; k < (quarter || syllables === 'first' ? 1 : 4); k++) {
-        const pos = c.pos + k;
-        const i = evs.filter((e) => !e.rest).findIndex((e) => e.pos === pos);
-        const now = cursor != null && cursor >= pos && cursor < pos + (quarter ? 4 : 1);
-        const cls = i < 0 ? 'silent' : states[i] || 'say';
-        parts.push(`<text x="${xOf(pos)}" y="${LINE_Y + 40}" class="syl syl-${cls}${now ? ' now' : ''}">${quarter ? 'tá' : ['ko', 'lo', 'běž', 'ka'][k]}</text>`);
-      }
+      if (c.ev.some(([d]) => d === 1 || d === 3)) { // a beat with 16ths
+        if (syllables === 'full') SLOTS.forEach((t, k) => label(c.pos + k, t, xOf(c.pos + k), 1));
+        else { // one whole word under the beat
+          let at = 0;
+          const word = c.ev.map(([d]) => { const k = at; at += d; return (k === 2 && c.ev[0][0] === 2 ? '–' : '') + SLOTS[k]; }).join('');
+          label(c.pos, c.ev.length === 2 ? 'ko–ka' : word, (xOf(c.pos) + xOf(c.pos + 3)) / 2, 4);
+        }
+      } else if (c.ev.length === 1) label(c.pos, 'tá', xOf(c.pos), 4); // quarter (grey when it is a rest)
+      else { label(c.pos, 'tá', xOf(c.pos), 2); label(c.pos + 2, 'ta', xOf(c.pos + 2), 2); } // two eighths
     }
   }
   for (const t of taps) {

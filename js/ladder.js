@@ -9,14 +9,15 @@ export const LADDER_CELLS = [
   { id: '1.1.2', ev: [[1, 0], [1, 0], [2, 0]], say: 'ko-lo-běž' },
   { id: '2.1.1', ev: [[2, 0], [1, 0], [1, 0]], say: 'ko · běž-ka' },
   { id: '3.1', ev: [[3, 0], [1, 0]], say: 'ko · · ka' },
+  { id: 'mix', ev: null, say: 'Mix: 16ths + eighths + rests' },
 ];
 export const SYLLABLES = ['ko', 'lo', 'běž', 'ka'];
 export const MIN_BPM = 40, MAX_BPM = 70;
 const RUN_MS = 5 * 60e3;
 const QUARTER = [[4, 0]];
 
-export const helpFor = (bpm) => (bpm <= 50 ? 'full' : bpm <= 60 ? 'first' : 'none');
-const HELP_TEXT = { full: 'all syllables', first: 'only “ko”', none: 'no syllables' };
+export const helpFor = (bpm) => (bpm <= 50 ? 'full' : bpm <= 60 ? 'word' : 'none');
+const HELP_TEXT = { full: 'all syllables', word: 'whole words', none: 'no syllables' };
 
 export const cellState = (all, id) => ({ bpm: MIN_BPM, ok: 0, bad: 0, top: [], ...(all.cells?.[id] || {}) });
 export const mastered = (st) => st.top.length >= 10 && st.top.filter(Boolean).length >= 8;
@@ -29,8 +30,17 @@ export function advance(st, pass) {
   return s;
 }
 
-/** One 4/4 bar: the new cell on 2 or 3 of the beats, quarters on the others. */
+// Mix: what the 16ths are combined with.
+const MIX_OTHER = [QUARTER, [[2, 0], [2, 0]], [[2, 1], [2, 0]], [[4, 1]]];
+const pickFrom = (list, random) => list[Math.floor(random() * list.length)];
+
+/** One 4/4 bar. Mix: two beats of any 16th rhythm, two of quarters, eighths or rests. A single rhythm: the new cell on 2 or 3 of the beats, quarters on the others. */
 export function ladderPattern(cell, random = Math.random) {
+  if (cell.id === 'mix') {
+    const sixteenths = LADDER_CELLS.filter((c) => c.ev).map((c) => c.ev);
+    const at = [0, 1, 2, 3].sort(() => random() - 0.5).slice(0, 2);
+    return { beats: 4, measures: 1, cells: [0, 1, 2, 3].map((b) => ({ pos: b * 4, ev: pickFrom(at.includes(b) ? sixteenths : MIX_OTHER, random) })) };
+  }
   const n = random() < 0.5 ? 2 : 3;
   const beats = [0, 1, 2, 3].sort(() => random() - 0.5).slice(0, n);
   return { beats: 4, measures: 1, cells: [0, 1, 2, 3].map((b) => ({ pos: b * 4, ev: beats.includes(b) ? cell.ev : QUARTER })) };
@@ -98,7 +108,12 @@ export class LadderExercise extends RhythmExercise {
     const all = loadLadder();
     saveLadder({ ...all, cell: this.cell.id, cells: { ...all.cells, [this.cell.id]: this.st } });
     const ons = onsets(c.pattern);
-    const name = (i) => (ons[i].d === 4 ? `tá (beat ${ons[i].pos / 4 + 1})` : `${SYLLABLES[ons[i].pos % 4]} (beat ${Math.floor(ons[i].pos / 4) + 1})`);
+    const name = (i) => {
+      const { pos, cell } = ons[i];
+      const sixteenths = cell.ev.some(([d]) => d === 1 || d === 3);
+      const syl = sixteenths ? SYLLABLES[pos % 4] : pos % 4 === 0 ? 'tá' : 'ta';
+      return `${syl} (beat ${Math.floor(pos / 4) + 1})`;
+    };
     const missed = r.res.map((x, i) => (x.grade === 'miss' ? name(i) : null)).filter(Boolean);
     const off = r.res.map((x, i) => (x.grade === 'ok' ? `${name(i)} ${x.err > 0 ? 'late' : 'early'}` : null)).filter(Boolean);
     const notes = c.repeat ? ['repeat: tempo unchanged'] : [];
