@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.25.1 — 2026-12-28
+- Ear prompts in Retry mistakes show only the ear-training octaves on the on-screen keyboard; the ear screen no longer overlaps with the phone held sideways
+
 ## 2.25.0 — 2026-12-28
 - 🪜 16ths: new Mix choice (16ths with eighths and rests), and the whole word (koloběžka) instead of only “ko” at 55–60 BPM
 

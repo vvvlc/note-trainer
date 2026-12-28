@@ -393,6 +393,11 @@ body.running .tap-pad { flex: none; height: clamp(90px, 26vh, 170px); }
 .ear-stage { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 0 6px; text-align: center; }
 .ear-icon { font-size: min(60px, 13vh); line-height: 1; }
 .ear-label { font-size: 18px; font-weight: 700; color: #3a4150; }
+/* phone held sideways: icon beside the text, so it fits above the keyboard */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.running .ear-stage { flex-direction: row; justify-content: center; gap: 10px; padding: 0; }
+  body.running .ear-icon { font-size: 30px; }
+}
 .ear-ref .ear-label { color: #7a7f8c; font-weight: 600; }
 .ear-listen .ear-label { color: #3157d5; }
 .ear-turn .ear-label { color: #1f8a4c; }

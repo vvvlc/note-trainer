@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.25.0';
+self.APP_VERSION = '2.25.1';
 self.APP_CHANGELOG = [
+  {
+    version: '2.25.1', date: '2026-12-28',
+    items: [
+      'Ear prompts in Retry mistakes show only the ear-training octaves on the on-screen keyboard; the ear screen no longer overlaps with the phone held sideways',
+    ],
+  },
   {
     version: '2.25.0', date: '2026-12-28',
     items: [

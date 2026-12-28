@@ -131,7 +131,10 @@ export class NotesExercise {
 
   keyboardRange() {
     let lo = Infinity, hi = -Infinity;
-    for (const g of this.groups) for (const n of g.pool) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
+    // Retry mistakes mixes ear and sight prompts: size the keyboard for the kind being asked, so an ear prompt
+    // doesn't also get the bass and treble octaves of the sight notes.
+    const kind = this.mode === 'review' ? this.prompt?.kind : null;
+    for (const g of this.groups.filter((x) => !kind || x.kind === kind)) for (const n of g.pool) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
     return isFinite(lo) ? [lo, hi] : null;
   }
 
@@ -212,6 +215,7 @@ export class NotesExercise {
     this.prompt = this.buildPrompt();
     const p = this.prompt;
     this.openPromptLog(p);
+    if (this.mode === 'review') this.ui.relayout(); // keyboard range follows the prompt's kind
     this.ui.kb.clearMarks();
     // On-screen keyboard slides to the clef's end (bass = low, treble = high); ear prompts stay centred.
     this.ui.kb.focusClef?.(p.kind === 'sight' ? p.clef : null);
