@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.25.1';
+self.APP_VERSION = '2.26.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.26.0', date: '2026-12-29',
+    items: [
+      'Settings → Rhythm: new Calibrate button for "Play phone sounds earlier". It taps along with screen flashes and then with clicks, and sets the slider to the difference',
+    ],
+  },
   {
     version: '2.25.1', date: '2026-12-28',
     items: [

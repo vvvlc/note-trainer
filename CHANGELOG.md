@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.26.0 — 2026-12-29
+- Settings → Rhythm: new Calibrate button for "Play phone sounds earlier". It taps along with screen flashes and then with clicks, and sets the slider to the difference
+
 ## 2.25.1 — 2026-12-28
 - Ear prompts in Retry mistakes show only the ear-training octaves on the on-screen keyboard; the ear screen no longer overlaps with the phone held sideways
 

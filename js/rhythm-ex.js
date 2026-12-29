@@ -380,3 +380,112 @@ export class LatencyCalibration {
     this.onEnd?.({ latency: result, n: offs.length });
   }
 }
+
+const median = (a) => { const b = [...a].sort((x, y) => x - y); const n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
+
+/** For each target time, the offset (tap − target) of the nearest tap within `win` ms; targets without a tap are skipped. */
+export function matchOffsets(targets, taps, win = 350) {
+  const offs = [];
+  for (const c of targets) {
+    let best = null;
+    for (const t of taps) if (best == null || Math.abs(t - c) < Math.abs(best - c)) best = t;
+    if (best != null && Math.abs(best - c) < win) offs.push(best - c);
+  }
+  return offs;
+}
+
+/**
+ * How much earlier the phone's click must play so it is heard together with what is seen.
+ * visOffs / sndOffs: tap offsets (ms) against screen flashes and against clicks (positive = late) while the
+ * current shift was in effect. The difference is how much later than the flash the click is still heard.
+ * Returns null when too few taps matched in either part.
+ */
+export function soundShiftFromOffsets(visOffs, sndOffs, current, min = 5) {
+  if (visOffs.length < min || sndOffs.length < min) return null;
+  const mv = median(visOffs);
+  const ms = median(sndOffs);
+  const spread = (a) => { const m = median(a); return median(a.map((x) => Math.abs(x - m))); };
+  const residual = ms - mv;
+  const raw = current + residual;
+  return {
+    shift: Math.max(0, Math.min(400, Math.round(raw / 10) * 10)),
+    clamped: raw < 0 ? 'low' : raw > 400 ? 'high' : null,
+    residual: Math.round(residual), visMs: Math.round(mv), sndMs: Math.round(ms),
+    spread: Math.round(Math.max(spread(visOffs), spread(sndOffs))),
+    nVis: visOffs.length, nSnd: sndOffs.length,
+  };
+}
+
+/**
+ * Measure "Play phone sounds earlier": tap along with 8 screen flashes (no sound), then with 8 clicks.
+ * Input delay is the same in both parts, so the difference between them is how late the click is heard.
+ */
+export class SoundShiftCalibration {
+  constructor(env) {
+    this.ui = env.ui;
+    this.onEnd = env.onEnd;
+    this.current = env.S.rhythm.soundShift || 0;
+    this.taps = [];
+    this.timers = [];
+    this.ended = false;
+  }
+  get type() { return 'calibration'; }
+  keyboardRange() { return null; }
+  start() {
+    audio();
+    const beat = 60000 / 80;
+    const t0 = performance.now() + 1500;
+    const ts0 = t0 + 14 * beat; // the click part starts two beats after the last flash
+    this.split = ts0 - beat; // taps before this belong to the flashes
+    this.flashes = [];
+    this.visTargets = [];
+    this.sndTargets = [];
+    const say = (t, html) => this.timers.push(setTimeout(() => this.ui.feedback(html), Math.max(0, t - performance.now())));
+    this.ui.staff('<div class="cal-dot" id="calDot"></div>');
+    for (let i = 0; i < 12; i++) {
+      const t = t0 + i * beat;
+      this.flashes.push(t);
+      if (i >= 4) this.visTargets.push(t);
+      say(t, `<span class="count">${i < 4 ? 'Watch ' + (i + 1) : 'Tap on the flash ' + (i - 3) + ' / 8'}</span>`);
+    }
+    this.ui.feedback('<span class="muted">Part 1 of 2: watch 4 flashes, then tap on each of the next 8</span>');
+    this.timers.push(setTimeout(() => this.ui.staff('<div class="ear-placeholder">🔊</div>'), Math.max(0, t0 + 12 * beat - performance.now())));
+    for (let i = 0; i < 12; i++) {
+      const t = ts0 + i * beat;
+      click(perfToAudio(t), i % 4 === 0);
+      if (i >= 4) this.sndTargets.push(t);
+      say(t, `<span class="count">${i < 4 ? 'Listen ' + (i + 1) : 'Tap on the click ' + (i - 3) + ' / 8'}</span>`);
+    }
+    this.timers.push(setTimeout(() => this.ui.feedback('<span class="muted">Part 2 of 2: listen to 4 clicks, then tap on each of the next 8</span>'), Math.max(0, t0 + 12 * beat - performance.now())));
+    this.timers.push(setTimeout(() => this.finish(), ts0 + 12 * beat - performance.now()));
+    const loop = () => {
+      if (this.ended) return;
+      const dot = document.getElementById('calDot');
+      if (dot) {
+        const now = performance.now();
+        dot.classList.toggle('on', this.flashes.some((t) => now >= t && now < t + 120));
+      }
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  handleNote(m, ts = performance.now()) {
+    this.taps.push(ts);
+  }
+  stopAfterCurrent() { this.stop(); }
+  stop() {
+    this.timers.forEach(clearTimeout);
+    cancelAnimationFrame(this.raf);
+    stopAll();
+    if (!this.ended) { this.ended = true; this.onEnd?.(null); }
+  }
+  finish() {
+    if (this.ended) return;
+    this.ended = true;
+    cancelAnimationFrame(this.raf);
+    const vis = matchOffsets(this.visTargets, this.taps.filter((t) => t < this.split));
+    const snd = matchOffsets(this.sndTargets, this.taps.filter((t) => t >= this.split));
+    const res = soundShiftFromOffsets(vis, snd, this.current);
+    this.onEnd?.(res || { shift: null, nVis: vis.length, nSnd: snd.length });
+  }
+}

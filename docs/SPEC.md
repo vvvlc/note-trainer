@@ -259,6 +259,14 @@ From top to bottom:
 - For each of those 8 clicks, take the nearest tap within 300 ms.
 - With at least 5 matches, the median offset is saved as `rhythm.latency` (clamped to −150…400 ms).
 
+**Sound-shift calibration** (Settings → Rhythm → "Match click to screen" → Calibrate, 2.26.0+; phone sounds only)
+
+- Part 1: 12 screen flashes at 80 BPM (no sound), the user taps on the last 8. Part 2: 12 clicks, the user taps on the last 8. Taps before the split (one beat before the click part) belong to part 1.
+- Each target takes the nearest tap within 350 ms. Each part needs at least 5 matches.
+- Input delay is the same in both parts, so `residual = median(click offsets) − median(flash offsets)` is how much later than the flash the click is still heard with the current `rhythm.soundShift`.
+- New `rhythm.soundShift = current + residual`, rounded to 10 ms and clamped to 0…400. A result of "spread" above 60 ms (median absolute deviation) shows a hint to repeat.
+- Limit: people tap a little earlier on clicks than on flashes, so the result can be 20–30 ms off; fine-tune with the slider. It does not run while sounds go to the piano.
+
 ### 4.3a 16th ladder (2.23.0+)
 
 `js/ladder.js`, a variant of the rhythm exercise. One 4/4 bar: the chosen cell (`1.1.1.1`, `1.1.2`, `2.1.1`, `3.1`) on 2–3 beats, quarters elsewhere. Syllables `ko lo běž ka` mark the 16th slots (grey = silent), `tá` a quarter. 3 clean rounds in a row: +5 BPM; 2 failed: −5 (40–70). Help: all syllables and a demo up to 50 BPM, one whole word per beat up to 60, none above. The choice `mix` puts two 16th beats among quarters, eighths and rests; the result always shows all, coloured by grade. A run lasts 5 minutes. Mastered = 8 of the last 10 rounds at 70 BPM clean. Progress is in `nt.ladder.v1` (in backups); fails do not enter the weak-rhythm list, and the Coach ignores ladder runs.
@@ -457,6 +465,7 @@ Action buttons change the settings, save them, refresh the Settings form and dis
 | `rhythm.cursor` | true | sliding bar that follows the beat on the notation (2.15.0+) |
 | `rhythm.latency` | 0 | ms, set by calibration (sounds from the phone) |
 | `rhythm.latencyPiano` | 0 | ms, set by calibration (sounds from the piano) |
+| `rhythm.soundShift` | 0 | ms 0–400, how much earlier phone sounds play; slider or Calibrate (2.26.0) |
 | `rhythm.clickSound` | piano | piano (high notes), drums (GM channel 10) |
 | `game.timeLimit` | 0 | Hidden Melody seconds per note, 0–15 in 0.5 s steps (0 = off) |
 | `retryMistakes` | true | |

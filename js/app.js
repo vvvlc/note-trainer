@@ -10,7 +10,7 @@ import { buildAiExport } from './ai-export.js';
 import { initRecorder } from './recorder-ui.js';
 import { initSongs } from './songs-ui.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
-import { RhythmExercise, LatencyCalibration, weakRhythmCount } from './rhythm-ex.js';
+import { RhythmExercise, LatencyCalibration, SoundShiftCalibration, weakRhythmCount } from './rhythm-ex.js';
 import { MelodyGame } from './game-ex.js';
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
 import { aggregate, summary, periodStarts, chartSvg, fmtSec, filterRuns, dailyStreak, doneToday, heat, heatSvg } from './stats.js';
@@ -104,6 +104,7 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'review-rhythm') ex = new RhythmExercise(env, { ...opts, review: true });
   else if (kind === 'ladder') ex = new LadderExercise(env, opts);
   else if (kind === 'calibrate') ex = new LatencyCalibration(env);
+  else if (kind === 'calibrate-shift') ex = new SoundShiftCalibration(env);
   else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
   $('#rhPause').textContent = '⏸ Pause';
@@ -572,6 +573,32 @@ $('#calibrateBtn').addEventListener('click', () => {
     } else if (res) {
       ui.feedback('Not enough taps matched the clicks — try again.');
     }
+  });
+});
+$('#shiftCalBtn').addEventListener('click', () => {
+  if (activeEx || session) return toast('Stop the current exercise first');
+  if (soundsOnPiano()) return toast('This sets the phone sounds. Turn off "Play the app\'s notes on the piano" (or disconnect the piano) first', 5000);
+  applySettings();
+  showView('practice');
+  unlockAudio();
+  freeRun = true;
+  setRunning(true);
+  launch('calibrate-shift', {}, (res) => {
+    freeRun = false;
+    setRunning(false);
+    if (!res) return;
+    ui.staff('');
+    if (res.shift == null) {
+      ui.feedback(`Not enough taps matched (${res.nVis} on flashes, ${res.nSnd} on clicks, 5 needed each) — try again.`);
+      return;
+    }
+    S.rhythm.soundShift = res.shift;
+    saveSettings(S);
+    settingsToForm();
+    const note = res.clamped === 'low' ? ' The click is already heard early; 0 is the lowest setting.'
+      : res.clamped === 'high' ? ' 400 ms is the highest setting; the delay may be larger.'
+      : res.spread > 60 ? ' Your taps were uneven, so repeat it to be sure.' : '';
+    ui.feedback(`<div class="result"><div class="big">${res.shift} ms</div>Phone sounds now play ${res.shift} ms earlier (was heard ${res.residual >= 0 ? res.residual + ' ms later' : -res.residual + ' ms earlier'} than the flash).${note}</div>`);
   });
 });
 $('#latencyResetBtn').addEventListener('click', () => {

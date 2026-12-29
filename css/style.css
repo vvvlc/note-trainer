@@ -249,6 +249,8 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
 .actions { display: flex; gap: 8px; justify-content: center; min-height: 0; }
 .actions:not(:empty) { margin-top: 4px; }
 .ear-placeholder { font-size: 64px; padding: 30px 0 10px; }
+.cal-dot { width: min(120px, 22vh); height: min(120px, 22vh); margin: 30px auto 10px; border-radius: 50%; background: var(--border); }
+.cal-dot.on { background: var(--accent); }
 .intro { text-align: center; padding: 26px 0 8px; }
 .intro-icon { font-size: 52px; }
 .intro-title { font-size: 22px; font-weight: 700; margin: 4px 0; }

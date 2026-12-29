@@ -266,7 +266,11 @@
             <input type="range" name="rhythm.bpm" min="40" max="160" step="5"></label>
           <label>Play phone sounds earlier <output data-for="rhythm.soundShift" data-fmt="ms"></output>
             <input type="range" name="rhythm.soundShift" min="0" max="400" step="10"></label>
-          <p class="hint">For Bluetooth headphones or speakers: if the click comes after the sliding bar reaches the note, raise this until they match.</p>
+          <div class="range-row">
+            <span>Match click to screen</span>
+            <button type="button" id="shiftCalBtn" class="small">Calibrate</button>
+          </div>
+          <p class="hint">For Bluetooth headphones or speakers: if the click comes after the sliding bar reaches the note, raise this until they match. Calibrate taps along with screen flashes and then with clicks, and sets the slider from the difference. Do this first, then Input latency below.</p>
           <label>Level
             <select name="rhythm.level">
               <option value="1">1 · Quarter, half &amp; whole notes</option>
