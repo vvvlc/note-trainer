@@ -251,15 +251,15 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
 .ear-placeholder { font-size: 64px; padding: 30px 0 10px; }
 .cal-dot { width: min(120px, 22vh); height: min(120px, 22vh); margin: 30px auto 10px; border-radius: 50%; background: var(--border); }
 .cal-dot.on { background: var(--accent); }
-.cal-taps { text-align: center; font-size: 15px; min-height: 22px; color: var(--muted, #667); }
-.cal-taps.bad { color: #c0392b; font-weight: 600; }
-.cal-intro { text-align: left; padding: 8px 6px; }
-.cal-intro .intro-title { text-align: center; margin-bottom: 6px; }
-.cal-intro ol { margin: 6px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.4; }
-.cal-intro li { margin-bottom: 6px; }
+.cal-intro { text-align: center; padding: 4px 6px; }
+.cal-intro .cal-dot { margin: 10px auto 6px; width: min(90px, 16vh); height: min(90px, 16vh); }
+.cal-ask { font-weight: 600; margin: 6px 0 2px; }
+.cal-how { list-style: none; margin: 4px 0; padding: 0; font-size: 14px; color: var(--muted); }
+.cal-val { font-size: 34px; font-weight: 700; margin-top: 6px; }
+.cal-val small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.cal-steps { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+.cal-steps .small { min-width: 64px; padding: 10px 8px; font-size: 16px; }
 .cal-label { font-weight: 600; opacity: .8; }
-.cal-problems { text-align: left; margin: 6px auto; padding-left: 20px; max-width: 420px; font-size: 15px; color: #c0392b; }
-.feedback .count.go { color: #1f8a4c; }
 .intro { text-align: center; padding: 26px 0 8px; }
 .intro-icon { font-size: 52px; }
 .intro-title { font-size: 22px; font-weight: 700; margin: 4px 0; }

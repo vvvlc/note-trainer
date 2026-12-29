@@ -381,165 +381,108 @@ export class LatencyCalibration {
   }
 }
 
-const median = (a) => { const b = [...a].sort((x, y) => x - y); const n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
-
-/** For each target time, the offset (tap − target) of the nearest tap within `win` ms; targets without a tap are skipped. */
-export function matchOffsets(targets, taps, win = 350) {
-  const offs = [];
-  for (const c of targets) {
-    let best = null;
-    for (const t of taps) if (best == null || Math.abs(t - c) < Math.abs(best - c)) best = t;
-    if (best != null && Math.abs(best - c) < win) offs.push(best - c);
-  }
-  return offs;
-}
-
-const flashWord = (name) => (name === 'flashes' ? 'flash' : 'click');
-
 /**
- * How much earlier the phone's click must play so it is heard together with what is seen.
- * vis / snd: { targets, taps } for the flash part and the click part (taps = tap times inside that part).
- * Tap offsets (positive = late) were measured with the current shift in effect, so the difference between the
- * click part and the flash part is how much later than the flash the click is still heard.
- * Returns { ok: false, problems } with plain-language reasons when the taps cannot be trusted.
+ * "Play phone sounds earlier" by eye and ear: a circle flashes and a click plays together once a second.
+ * The user presses earlier / later until they seem simultaneous. No tapping, so reaction time does not matter.
+ * The shift is applied live (audio.js reads S.rhythm.soundShift) and only kept on Save.
  */
-export function analyzeSoundShift(vis, snd, current, { min = 5, spreadMax = 60 } = {}) {
-  const problems = [];
-  const parts = [['flashes', vis], ['clicks', snd]].map(([name, p]) => {
-    const offs = matchOffsets(p.targets, p.taps);
-    const extra = p.taps.length - offs.length;
-    if (p.taps.length === 0) problems.push(`No taps on the ${name}. Tap the TAP button (or any piano key) ${name === 'flashes' ? 'each time the circle lights up' : 'on every click'}.`);
-    else if (offs.length < min) problems.push(`Only ${offs.length} of ${p.targets.length} ${name} had a tap close to them (${min} needed). Tap exactly on each ${flashWord(name)}, once per beat.`);
-    else if (extra >= 3) problems.push(`${p.taps.length} taps for ${p.targets.length} ${name} (${extra} extra). Tap once per ${flashWord(name)}, no double taps.`);
-    return { offs, taps: p.taps.length };
-  });
-  const out = { ok: false, problems, current, nVis: parts[0].offs.length, nSnd: parts[1].offs.length, tapsVis: parts[0].taps, tapsSnd: parts[1].taps };
-  if (problems.length) return out;
-  const spread = (a) => { const m = median(a); return median(a.map((x) => Math.abs(x - m))); };
-  const mv = median(parts[0].offs);
-  const ms = median(parts[1].offs);
-  const sp = Math.round(Math.max(spread(parts[0].offs), spread(parts[1].offs)));
-  if (sp > spreadMax) {
-    problems.push(`Your taps were uneven (about ±${sp} ms from beat to beat), so the result would not be reliable. Tap steadily, on the beat.`);
-    return { ...out, spread: sp };
-  }
-  const residual = ms - mv;
-  const raw = current + residual;
-  return {
-    ...out, ok: true, spread: sp,
-    shift: Math.max(0, Math.min(400, Math.round(raw / 10) * 10)),
-    clamped: raw < 0 ? 'low' : raw > 400 ? 'high' : null,
-    residual: Math.round(residual), visMs: Math.round(mv), sndMs: Math.round(ms),
-  };
-}
-
-/**
- * Measure "Play phone sounds earlier": tap along with 8 screen flashes (no sound), then with 8 clicks.
- * Input delay is the same in both parts, so the difference between them is how late the click is heard.
- */
-export class SoundShiftCalibration {
+export class SoundShiftMatch {
   constructor(env) {
     this.ui = env.ui;
+    this.S = env.S;
     this.onEnd = env.onEnd;
-    this.current = env.S.rhythm.soundShift || 0;
-    this.taps = [];
+    this.before = env.S.rhythm.soundShift || 0;
+    this.value = this.before;
     this.timers = [];
     this.ended = false;
-    this.begun = false;
-    this.early = 0;
+    this.period = 1000;
   }
-  get type() { return 'calibration'; }
+  get type() { return 'calibration-match'; }
   keyboardRange() { return null; }
   start() {
+    audio();
     this.ui.staff(`<div class="cal-intro">
       <div class="intro-title">Match click to screen</div>
-      <ol>
-        <li><b>Part 1:</b> a circle flashes. Watch 4 flashes, then <b>tap the TAP button</b> (or any piano key) exactly when it lights up, 8 times.</li>
-        <li><b>Part 2:</b> same with clicks, no flash. Listen to 4 clicks, then tap on each of the next 8.</li>
-        <li>Use the speaker or headphones you practise with. One tap per beat, don't tap early.</li>
-      </ol></div>`);
-    this.ui.feedback('<span class="muted">Takes about 20 seconds. Your slider is only changed if the taps are reliable.</span>');
-    this.ui.actions('<button type="button" class="primary" data-act="go">▶ Start</button><button type="button" class="ghost" data-act="cancel">Cancel</button>', {
-      go: () => this.begin(),
+      <div class="cal-dot" id="calDot"></div>
+      <p class="cal-ask">Does the click sound at the same moment the circle lights up?</p>
+      <ul class="cal-how">
+        <li>Click <b>after</b> the flash → press <b>+</b> (plays it earlier)</li>
+        <li>Click <b>before</b> the flash → press <b>−</b></li>
+      </ul>
+      <div class="cal-val"><span id="calVal"></span> <small>Play phone sounds earlier</small></div>
+      <div class="cal-steps">
+        <button type="button" class="small" data-act="d-50">−50</button><button type="button" class="small" data-act="d-10">−10</button>
+        <button type="button" class="small" data-act="d+10">+10</button><button type="button" class="small" data-act="d+50">+50</button>
+      </div>
+      <p class="hint">Give it a few clicks to settle after each change. Stop when they feel together.</p></div>`);
+    this.ui.feedback('');
+    this.ui.actions('<button type="button" class="primary" data-act="save">✓ Save</button><button type="button" class="ghost" data-act="cancel">Cancel</button>', {
+      'd-50': () => this.nudge(-50), 'd-10': () => this.nudge(-10), 'd+10': () => this.nudge(10), 'd+50': () => this.nudge(50),
+      save: () => this.save(),
       cancel: () => this.stop(),
     });
-  }
-  scene(icon) {
-    this.ui.staff(`${icon === 'dot' ? '<div class="cal-dot" id="calDot"></div>' : `<div class="ear-placeholder">${icon}</div>`}<div class="cal-taps" id="calTaps">Taps: 0 / 8</div>`);
-  }
-  begin() {
-    if (this.begun || this.ended) return;
-    this.begun = true;
-    this.ui.actions('');
-    audio();
-    const beat = (this.beat = 60000 / 80);
-    const t0 = performance.now() + 1500;
-    const ts0 = t0 + 14 * beat; // the click part starts two beats after the last flash
-    this.flashes = [];
-    this.vis = { targets: [], taps: [], from: 0, to: 0 };
-    this.snd = { targets: [], taps: [], from: 0, to: 0 };
-    const say = (t, html) => this.timers.push(setTimeout(() => this.ui.feedback(html), Math.max(0, t - performance.now())));
-    this.scene('dot');
-    for (let i = 0; i < 12; i++) {
-      const t = t0 + i * beat;
-      this.flashes.push(t);
-      if (i >= 4) this.vis.targets.push(t);
-      say(t, i < 4 ? `<span class="count">Watch ${i + 1}</span><div class="muted">don't tap yet</div>` : `<span class="count go">TAP on the flash ${i - 3} / 8</span>`);
-    }
-    for (let i = 0; i < 12; i++) {
-      const t = ts0 + i * beat;
-      click(perfToAudio(t), i % 4 === 0);
-      if (i >= 4) this.snd.targets.push(t);
-      say(t, i < 4 ? `<span class="count">Listen ${i + 1}</span><div class="muted">don't tap yet</div>` : `<span class="count go">TAP on the click ${i - 3} / 8</span>`);
-    }
-    for (const p of [this.vis, this.snd]) { p.from = p.targets[0] - beat / 2; p.to = p.targets[7] + beat / 2; }
-    this.timers.push(setTimeout(() => this.scene('🔊'), Math.max(0, t0 + 12 * beat - performance.now())));
-    this.timers.push(setTimeout(() => this.ui.feedback('<span class="muted">Part 2 of 2: listen to 4 clicks, then tap on each of the next 8</span>'), Math.max(0, t0 + 12 * beat - performance.now())));
-    this.ui.feedback('<span class="muted">Part 1 of 2: watch 4 flashes, then tap on each of the next 8</span>');
-    this.timers.push(setTimeout(() => this.finish(), ts0 + 12 * beat - performance.now()));
+    this.show();
+    this.t0 = performance.now() + 800; // flash k at t0 + k * period
+    this.next = 0;
+    this.pump();
+    this.timer = setInterval(() => this.pump(), 100);
     const loop = () => {
       if (this.ended) return;
       const dot = document.getElementById('calDot');
       if (dot) {
         const now = performance.now();
-        dot.classList.toggle('on', this.flashes.some((t) => now >= t && now < t + 120));
+        const k = Math.floor((now - this.t0) / this.period);
+        dot.classList.toggle('on', k >= 0 && now - (this.t0 + k * this.period) < 120);
       }
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
   }
-  status(html, bad = false) {
-    const el = document.getElementById('calTaps');
-    if (el) { el.innerHTML = html; el.classList.toggle('bad', bad); }
+  show() {
+    const el = document.getElementById('calVal');
+    if (el) el.textContent = `${this.value} ms`;
   }
-  handleNote(m, ts = performance.now()) {
-    if (!this.begun || this.ended) return;
-    const part = [this.vis, this.snd].find((p) => ts >= p.from && ts <= p.to);
-    if (!part) {
-      this.early++;
-      this.status('Too early, wait for “TAP on the …”. This tap is ignored.', true);
-      return;
+  // Schedule the clicks due in the next 400 ms with the shift in effect now.
+  pump() {
+    if (this.ended) return;
+    const now = performance.now();
+    while (this.t0 + this.next * this.period < now + 400) {
+      const t = this.t0 + this.next * this.period;
+      if (t > now - 50) click(perfToAudio(t), true, 0.6);
+      this.next++;
     }
-    let near = part.targets[0];
-    for (const t of part.targets) if (Math.abs(ts - t) < Math.abs(ts - near)) near = t;
-    const dup = part.taps.some((x) => Math.abs(x - near) < this.beat / 2 && Math.abs(x - near) <= Math.abs(ts - near));
-    part.taps.push(ts);
-    const off = Math.round(ts - near);
-    const n = part.taps.length;
-    this.status(dup ? `Taps: ${n} / 8 · extra tap, one tap per beat please` : `Taps: ${n} / 8 · last tap ${Math.abs(off)} ms ${off >= 0 ? 'late' : 'early'}`, dup || n > 10);
   }
-  stopAfterCurrent() { this.stop(); }
-  stop() {
-    this.timers.forEach(clearTimeout);
+  nudge(d) {
+    if (this.ended) return;
+    const v = Math.max(0, Math.min(400, this.value + d));
+    if (v === this.value) { this.ui.feedback(`<span class="muted">${d < 0 ? '0' : '400'} ms is the ${d < 0 ? 'lowest' : 'highest'} setting</span>`); return; }
+    this.value = v;
+    this.ui.feedback('');
+    this.S.rhythm.soundShift = v;
+    this.show();
+    stopAll(); // drop clicks already scheduled with the old value, and schedule the next ones again
+    const now = performance.now();
+    this.next = Math.max(0, Math.floor((now - this.t0) / this.period) + 1);
+    this.pump();
+  }
+  cleanup() {
+    clearInterval(this.timer);
     cancelAnimationFrame(this.raf);
     stopAll();
-    if (!this.ended) { this.ended = true; this.onEnd?.(null); }
   }
-  finish() {
+  save() {
     if (this.ended) return;
     this.ended = true;
-    cancelAnimationFrame(this.raf);
-    const res = analyzeSoundShift(this.vis, this.snd, this.current);
-    this.onEnd?.({ ...res, early: this.early });
+    this.cleanup();
+    this.onEnd?.({ ok: true, before: this.before, shift: this.value });
+  }
+  handleNote() {}
+  stopAfterCurrent() { this.stop(); }
+  stop() {
+    if (this.ended) return;
+    this.ended = true;
+    this.cleanup();
+    this.S.rhythm.soundShift = this.before;
+    this.onEnd?.(null);
   }
 }

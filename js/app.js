@@ -10,7 +10,7 @@ import { buildAiExport } from './ai-export.js';
 import { initRecorder } from './recorder-ui.js';
 import { initSongs } from './songs-ui.js';
 import { NotesExercise, reloadWeak, getWeak, weakNoteCount } from './notes-ex.js';
-import { RhythmExercise, LatencyCalibration, SoundShiftCalibration, weakRhythmCount } from './rhythm-ex.js';
+import { RhythmExercise, LatencyCalibration, SoundShiftMatch, weakRhythmCount } from './rhythm-ex.js';
 import { MelodyGame } from './game-ex.js';
 import { DailySession, PART_LABEL, PART_ICON } from './session.js';
 import { aggregate, summary, periodStarts, chartSvg, fmtSec, filterRuns, dailyStreak, doneToday, heat, heatSvg } from './stats.js';
@@ -104,7 +104,7 @@ function launch(kind, opts, onEnd) {
   else if (kind === 'review-rhythm') ex = new RhythmExercise(env, { ...opts, review: true });
   else if (kind === 'ladder') ex = new LadderExercise(env, opts);
   else if (kind === 'calibrate') ex = new LatencyCalibration(env);
-  else if (kind === 'calibrate-shift') ex = new SoundShiftCalibration(env);
+  else if (kind === 'calibrate-shift') ex = new SoundShiftMatch(env);
   else if (kind === 'game') ex = new MelodyGame(env, opts);
   activeEx = ex;
   $('#rhPause').textContent = '⏸ Pause';
@@ -587,29 +587,15 @@ function runShiftCalibration() {
     freeRun = false;
     setRunning(false);
     ui.actions('');
-    if (!res) { ui.staff(''); ui.feedback(''); return; }
-    const buttons = '<button type="button" class="primary" data-act="again">↻ Run again</button><button type="button" class="ghost" data-act="back">⚙️ Back to Settings</button>';
-    const handlers = { again: runShiftCalibration, back: () => showView('settings') };
-    const early = res.early ? `<p class="hint">${res.early} tap${res.early > 1 ? 's' : ''} before the “TAP” prompt ${res.early > 1 ? 'were' : 'was'} ignored.</p>` : '';
-    if (!res.ok) {
-      ui.staff(`<div class="result"><div class="big">Not changed</div><p>Your setting stays at <b>${res.current} ms</b>. Why:</p><ul class="cal-problems">${res.problems.map((t) => `<li>${t}</li>`).join('')}</ul>${early}</div>`);
-      ui.feedback(`<span class="muted">Taps: ${res.tapsVis} on flashes, ${res.tapsSnd} on clicks</span>`);
-      ui.actions(buttons.replace('Run again', 'Try again'), handlers);
-      return;
-    }
-    S.rhythm.soundShift = res.shift;
+    settingsToForm(); // Cancel restores the old value in S; Save keeps the new one
+    if (!res) { ui.staff(''); ui.feedback(''); showView('settings'); return; }
     saveSettings(S);
-    settingsToForm();
-    const late = (n) => `${Math.abs(n)} ms ${n >= 0 ? 'late' : 'early'}`;
-    const heard = res.residual >= 0 ? `${res.residual} ms after` : `${-res.residual} ms before`;
-    const note = res.clamped === 'low' ? '<p class="hint">0 is the lowest setting, the click may still be heard early.</p>'
-      : res.clamped === 'high' ? '<p class="hint">400 ms is the highest setting; the real delay may be larger.</p>' : '';
-    const verdict = res.shift === res.current ? 'Already lined up, no change needed.' : `The click was heard ${heard} the flash, so it now plays ${Math.abs(res.shift - res.current)} ms ${res.shift > res.current ? 'earlier' : 'later'}.`;
-    ui.staff(`<div class="result"><div class="cal-label">Play phone sounds earlier</div><div class="big">${res.current} → ${res.shift} ms</div><p>${verdict}</p>
-      <p class="hint">Flashes: you tapped ${late(res.visMs)} (${res.nVis} taps). Clicks: ${late(res.sndMs)} (${res.nSnd} taps). Saved.</p>${note}${early}</div>`);
+    const same = res.shift === res.before;
+    ui.staff(`<div class="result"><div class="cal-label">Play phone sounds earlier</div><div class="big">${same ? res.shift + ' ms' : `${res.before} → ${res.shift} ms`}</div>
+      <p>${same ? 'Unchanged. Saved.' : `Phone sounds now play ${Math.abs(res.shift - res.before)} ms ${res.shift > res.before ? 'earlier' : 'later'} than before. Saved.`}</p></div>`);
     ui.feedback('');
-    ui.actions(buttons, handlers);
-    toast(`Play phone sounds earlier: ${res.current} → ${res.shift} ms`, 4000);
+    ui.actions('<button type="button" class="primary" data-act="again">↻ Run again</button><button type="button" class="ghost" data-act="back">⚙️ Back to Settings</button>', { again: runShiftCalibration, back: () => showView('settings') });
+    toast(`Play phone sounds earlier: ${res.before} → ${res.shift} ms`, 4000);
   });
 }
 $('#shiftCalBtn').addEventListener('click', runShiftCalibration);

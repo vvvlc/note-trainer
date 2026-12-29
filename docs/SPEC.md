@@ -259,13 +259,12 @@ From top to bottom:
 - For each of those 8 clicks, take the nearest tap within 300 ms.
 - With at least 5 matches, the median offset is saved as `rhythm.latency` (clamped to −150…400 ms).
 
-**Sound-shift calibration** (Settings → Rhythm → "Match click to screen" → Calibrate, 2.26.0+; phone sounds only)
+**Sound-shift matching** (Settings → Rhythm → "Match click to screen" → Calibrate, 2.27.0+; phone sounds only)
 
-- An instruction screen with ▶ Start comes first. Part 1: 12 screen flashes at 80 BPM (no sound), the user taps on the last 8. Part 2: 12 clicks, the user taps on the last 8. A tap counts for a part only within half a beat of its 8 targets; earlier taps are ignored and reported ("too early"). Live line: tap count, last tap's offset, "extra tap" for doubles.
-- Each target takes the nearest tap within 350 ms. Each part needs at least 5 matches.
-- Input delay is the same in both parts, so `residual = median(click offsets) − median(flash offsets)` is how much later than the flash the click is still heard with the current `rhythm.soundShift`.
-- New `rhythm.soundShift = current + residual`, rounded to 10 ms and clamped to 0…400. Nothing is saved, and the reasons are listed, when a part has no taps, fewer than 5 matches, 3 or more extra taps, or the spread (median absolute deviation) is above 60 ms. On success the result shows old → new, the median tap offset of both parts, with Run again / Back to Settings.
-- Limit: people tap a little earlier on clicks than on flashes, so the result can be 20–30 ms off; fine-tune with the slider. It does not run while sounds go to the piano.
+- By eye and ear, no tapping (2.26.x measured tap offsets against flashes and clicks, which mixed in reaction time: people react about 170 ms late to a flash and by a different amount to a click).
+- A circle flashes for 120 ms and an accent click plays once a second (`SoundShiftMatch`). Buttons −50, −10, +10, +50 change `rhythm.soundShift` (0…400 ms) live; the clicks due in the next 400 ms are rescheduled at once. Click after the flash → raise the value.
+- ✓ Save keeps the value and shows old → new; Cancel (or ✕ Stop) restores the old value and returns to Settings. It does not run while sounds go to the piano.
+- Limit: eye-ear simultaneity is judged to about ±30 ms; the browser's reported output latency is not used to decide anything here.
 
 ### 4.3a 16th ladder (2.23.0+)
 

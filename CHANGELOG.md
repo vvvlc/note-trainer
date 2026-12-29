@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.27.0 — 2026-12-29
+- Calibrate for "Play phone sounds earlier" no longer uses tapping (reaction time made it unreliable). A circle flashes with a click once a second; press −50 / −10 / +10 / +50 until they feel together, then Save. Cancel keeps the old value
+
 ## 2.26.1 — 2026-12-29
 - The Calibrate button for "Play phone sounds earlier" now starts with short instructions, counts your taps live, says when a tap was too early or doubled, shows old → new value when done, and explains why it changed nothing when the taps were not reliable
 
