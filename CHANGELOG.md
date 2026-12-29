@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.27.1 — 2026-12-29
+- Calibrate for "Play phone sounds earlier": instead of a flashing circle, a bar slides back and forth and touches a block once a second with a click at each touch. Move a slider (or press −50 / −10 / +10 / +50) until the click lands exactly when the bar touches
+
 ## 2.27.0 — 2026-12-29
 - Calibrate for "Play phone sounds earlier" no longer uses tapping (reaction time made it unreliable). A circle flashes with a click once a second; press −50 / −10 / +10 / +50 until they feel together, then Save. Cancel keeps the old value
 

@@ -262,7 +262,7 @@ From top to bottom:
 **Sound-shift matching** (Settings → Rhythm → "Match click to screen" → Calibrate, 2.27.0+; phone sounds only)
 
 - By eye and ear, no tapping (2.26.x measured tap offsets against flashes and clicks, which mixed in reaction time: people react about 170 ms late to a flash and by a different amount to a click).
-- A circle flashes for 120 ms and an accent click plays once a second (`SoundShiftMatch`). Buttons −50, −10, +10, +50 change `rhythm.soundShift` (0…400 ms) live; the clicks due in the next 400 ms are rescheduled at once. Click after the flash → raise the value.
+- A bar slides back and forth between two blocks, 1 s per trip (2.27.1+; 2.27.0 flashed a circle). The block it touches lights up for 150 ms and an accent click is scheduled for that moment (`SoundShiftMatch`). A slider and the buttons −50, −10, +10, +50 change `rhythm.soundShift` (0…400 ms) live; the clicks due in the next 400 ms are rescheduled at once. Click after the bar touches → raise the value.
 - ✓ Save keeps the value and shows old → new; Cancel (or ✕ Stop) restores the old value and returns to Settings. It does not run while sounds go to the piano.
 - Limit: eye-ear simultaneity is judged to about ±30 ms; the browser's reported output latency is not used to decide anything here.
 

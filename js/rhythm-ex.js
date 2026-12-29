@@ -382,8 +382,8 @@ export class LatencyCalibration {
 }
 
 /**
- * "Play phone sounds earlier" by eye and ear: a circle flashes and a click plays together once a second.
- * The user presses earlier / later until they seem simultaneous. No tapping, so reaction time does not matter.
+ * "Play phone sounds earlier" by eye and ear: a bar slides back and forth and touches a block once a second,
+ * with a click at each touch. The user moves a slider (or presses ± buttons) until they seem simultaneous. No tapping, so reaction time does not matter.
  * The shift is applied live (audio.js reads S.rhythm.soundShift) and only kept on Save.
  */
 export class SoundShiftMatch {
@@ -403,36 +403,45 @@ export class SoundShiftMatch {
     audio();
     this.ui.staff(`<div class="cal-intro">
       <div class="intro-title">Match click to screen</div>
-      <div class="cal-dot" id="calDot"></div>
-      <p class="cal-ask">Does the click sound at the same moment the circle lights up?</p>
+      <div class="cal-track" id="calTrack"><div class="cal-block l" id="calL"></div><div class="cal-bar" id="calBar"></div><div class="cal-block r" id="calR"></div></div>
+      <p class="cal-ask">Does the click sound exactly when the bar touches a block?</p>
       <ul class="cal-how">
-        <li>Click <b>after</b> the flash → press <b>+</b> (plays it earlier)</li>
-        <li>Click <b>before</b> the flash → press <b>−</b></li>
+        <li>Click <b>after</b> the bar touches → move the slider <b>right</b> (+)</li>
+        <li>Click <b>before</b> it touches → move it <b>left</b> (−)</li>
       </ul>
       <div class="cal-val"><span id="calVal"></span> <small>Play phone sounds earlier</small></div>
+      <input type="range" id="calSlider" min="0" max="400" step="10" aria-label="Play phone sounds earlier">
       <div class="cal-steps">
         <button type="button" class="small" data-act="d-50">−50</button><button type="button" class="small" data-act="d-10">−10</button>
         <button type="button" class="small" data-act="d+10">+10</button><button type="button" class="small" data-act="d+50">+50</button>
       </div>
-      <p class="hint">Give it a few clicks to settle after each change. Stop when they feel together.</p></div>`);
+      <p class="hint">Watch the bar, not the numbers. Give it a few clicks to settle after each change.</p></div>`);
     this.ui.feedback('');
     this.ui.actions('<button type="button" class="primary" data-act="save">✓ Save</button><button type="button" class="ghost" data-act="cancel">Cancel</button>', {
       'd-50': () => this.nudge(-50), 'd-10': () => this.nudge(-10), 'd+10': () => this.nudge(10), 'd+50': () => this.nudge(50),
       save: () => this.save(),
       cancel: () => this.stop(),
     });
+    document.getElementById('calSlider').addEventListener('input', (e) => this.setValue(Number(e.target.value)));
     this.show();
-    this.t0 = performance.now() + 800; // flash k at t0 + k * period
+    this.t0 = performance.now() + 800; // the bar touches a block at t0 + k * period (left block for even k, right for odd k)
     this.next = 0;
     this.pump();
     this.timer = setInterval(() => this.pump(), 100);
     const loop = () => {
       if (this.ended) return;
-      const dot = document.getElementById('calDot');
-      if (dot) {
+      const bar = document.getElementById('calBar');
+      const track = document.getElementById('calTrack');
+      if (bar && track) {
         const now = performance.now();
+        const ph = (((now - this.t0) / this.period) % 2 + 2) % 2; // 0 = left block, 1 = right block
+        const x = ph < 1 ? ph : 2 - ph;
+        const w = track.clientWidth;
+        bar.style.transform = `translateX(${Math.round(30 + x * (w - 60 - 6))}px)`;
         const k = Math.floor((now - this.t0) / this.period);
-        dot.classList.toggle('on', k >= 0 && now - (this.t0 + k * this.period) < 120);
+        const hit = k >= 0 && now - (this.t0 + k * this.period) < 150;
+        document.getElementById('calL').classList.toggle('on', hit && k % 2 === 0);
+        document.getElementById('calR').classList.toggle('on', hit && k % 2 === 1);
       }
       this.raf = requestAnimationFrame(loop);
     };
@@ -441,6 +450,8 @@ export class SoundShiftMatch {
   show() {
     const el = document.getElementById('calVal');
     if (el) el.textContent = `${this.value} ms`;
+    const sl = document.getElementById('calSlider');
+    if (sl && Number(sl.value) !== this.value) sl.value = this.value;
   }
   // Schedule the clicks due in the next 400 ms with the shift in effect now.
   pump() {
@@ -456,6 +467,10 @@ export class SoundShiftMatch {
     if (this.ended) return;
     const v = Math.max(0, Math.min(400, this.value + d));
     if (v === this.value) { this.ui.feedback(`<span class="muted">${d < 0 ? '0' : '400'} ms is the ${d < 0 ? 'lowest' : 'highest'} setting</span>`); return; }
+    this.setValue(v);
+  }
+  setValue(v) {
+    if (this.ended || v === this.value) return;
     this.value = v;
     this.ui.feedback('');
     this.S.rhythm.soundShift = v;
