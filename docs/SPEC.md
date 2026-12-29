@@ -261,10 +261,10 @@ From top to bottom:
 
 **Sound-shift calibration** (Settings → Rhythm → "Match click to screen" → Calibrate, 2.26.0+; phone sounds only)
 
-- Part 1: 12 screen flashes at 80 BPM (no sound), the user taps on the last 8. Part 2: 12 clicks, the user taps on the last 8. Taps before the split (one beat before the click part) belong to part 1.
+- An instruction screen with ▶ Start comes first. Part 1: 12 screen flashes at 80 BPM (no sound), the user taps on the last 8. Part 2: 12 clicks, the user taps on the last 8. A tap counts for a part only within half a beat of its 8 targets; earlier taps are ignored and reported ("too early"). Live line: tap count, last tap's offset, "extra tap" for doubles.
 - Each target takes the nearest tap within 350 ms. Each part needs at least 5 matches.
 - Input delay is the same in both parts, so `residual = median(click offsets) − median(flash offsets)` is how much later than the flash the click is still heard with the current `rhythm.soundShift`.
-- New `rhythm.soundShift = current + residual`, rounded to 10 ms and clamped to 0…400. A result of "spread" above 60 ms (median absolute deviation) shows a hint to repeat.
+- New `rhythm.soundShift = current + residual`, rounded to 10 ms and clamped to 0…400. Nothing is saved, and the reasons are listed, when a part has no taps, fewer than 5 matches, 3 or more extra taps, or the spread (median absolute deviation) is above 60 ms. On success the result shows old → new, the median tap offset of both parts, with Run again / Back to Settings.
 - Limit: people tap a little earlier on clicks than on flashes, so the result can be 20–30 ms off; fine-tune with the slider. It does not run while sounds go to the piano.
 
 ### 4.3a 16th ladder (2.23.0+)

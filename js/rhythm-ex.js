@@ -394,25 +394,42 @@ export function matchOffsets(targets, taps, win = 350) {
   return offs;
 }
 
+const flashWord = (name) => (name === 'flashes' ? 'flash' : 'click');
+
 /**
  * How much earlier the phone's click must play so it is heard together with what is seen.
- * visOffs / sndOffs: tap offsets (ms) against screen flashes and against clicks (positive = late) while the
- * current shift was in effect. The difference is how much later than the flash the click is still heard.
- * Returns null when too few taps matched in either part.
+ * vis / snd: { targets, taps } for the flash part and the click part (taps = tap times inside that part).
+ * Tap offsets (positive = late) were measured with the current shift in effect, so the difference between the
+ * click part and the flash part is how much later than the flash the click is still heard.
+ * Returns { ok: false, problems } with plain-language reasons when the taps cannot be trusted.
  */
-export function soundShiftFromOffsets(visOffs, sndOffs, current, min = 5) {
-  if (visOffs.length < min || sndOffs.length < min) return null;
-  const mv = median(visOffs);
-  const ms = median(sndOffs);
+export function analyzeSoundShift(vis, snd, current, { min = 5, spreadMax = 60 } = {}) {
+  const problems = [];
+  const parts = [['flashes', vis], ['clicks', snd]].map(([name, p]) => {
+    const offs = matchOffsets(p.targets, p.taps);
+    const extra = p.taps.length - offs.length;
+    if (p.taps.length === 0) problems.push(`No taps on the ${name}. Tap the TAP button (or any piano key) ${name === 'flashes' ? 'each time the circle lights up' : 'on every click'}.`);
+    else if (offs.length < min) problems.push(`Only ${offs.length} of ${p.targets.length} ${name} had a tap close to them (${min} needed). Tap exactly on each ${flashWord(name)}, once per beat.`);
+    else if (extra >= 3) problems.push(`${p.taps.length} taps for ${p.targets.length} ${name} (${extra} extra). Tap once per ${flashWord(name)}, no double taps.`);
+    return { offs, taps: p.taps.length };
+  });
+  const out = { ok: false, problems, current, nVis: parts[0].offs.length, nSnd: parts[1].offs.length, tapsVis: parts[0].taps, tapsSnd: parts[1].taps };
+  if (problems.length) return out;
   const spread = (a) => { const m = median(a); return median(a.map((x) => Math.abs(x - m))); };
+  const mv = median(parts[0].offs);
+  const ms = median(parts[1].offs);
+  const sp = Math.round(Math.max(spread(parts[0].offs), spread(parts[1].offs)));
+  if (sp > spreadMax) {
+    problems.push(`Your taps were uneven (about ±${sp} ms from beat to beat), so the result would not be reliable. Tap steadily, on the beat.`);
+    return { ...out, spread: sp };
+  }
   const residual = ms - mv;
   const raw = current + residual;
   return {
+    ...out, ok: true, spread: sp,
     shift: Math.max(0, Math.min(400, Math.round(raw / 10) * 10)),
     clamped: raw < 0 ? 'low' : raw > 400 ? 'high' : null,
     residual: Math.round(residual), visMs: Math.round(mv), sndMs: Math.round(ms),
-    spread: Math.round(Math.max(spread(visOffs), spread(sndOffs))),
-    nVis: visOffs.length, nSnd: sndOffs.length,
   };
 }
 
@@ -428,35 +445,57 @@ export class SoundShiftCalibration {
     this.taps = [];
     this.timers = [];
     this.ended = false;
+    this.begun = false;
+    this.early = 0;
   }
   get type() { return 'calibration'; }
   keyboardRange() { return null; }
   start() {
+    this.ui.staff(`<div class="cal-intro">
+      <div class="intro-title">Match click to screen</div>
+      <ol>
+        <li><b>Part 1:</b> a circle flashes. Watch 4 flashes, then <b>tap the TAP button</b> (or any piano key) exactly when it lights up, 8 times.</li>
+        <li><b>Part 2:</b> same with clicks, no flash. Listen to 4 clicks, then tap on each of the next 8.</li>
+        <li>Use the speaker or headphones you practise with. One tap per beat, don't tap early.</li>
+      </ol></div>`);
+    this.ui.feedback('<span class="muted">Takes about 20 seconds. Your slider is only changed if the taps are reliable.</span>');
+    this.ui.actions('<button type="button" class="primary" data-act="go">▶ Start</button><button type="button" class="ghost" data-act="cancel">Cancel</button>', {
+      go: () => this.begin(),
+      cancel: () => this.stop(),
+    });
+  }
+  scene(icon) {
+    this.ui.staff(`${icon === 'dot' ? '<div class="cal-dot" id="calDot"></div>' : `<div class="ear-placeholder">${icon}</div>`}<div class="cal-taps" id="calTaps">Taps: 0 / 8</div>`);
+  }
+  begin() {
+    if (this.begun || this.ended) return;
+    this.begun = true;
+    this.ui.actions('');
     audio();
-    const beat = 60000 / 80;
+    const beat = (this.beat = 60000 / 80);
     const t0 = performance.now() + 1500;
     const ts0 = t0 + 14 * beat; // the click part starts two beats after the last flash
-    this.split = ts0 - beat; // taps before this belong to the flashes
     this.flashes = [];
-    this.visTargets = [];
-    this.sndTargets = [];
+    this.vis = { targets: [], taps: [], from: 0, to: 0 };
+    this.snd = { targets: [], taps: [], from: 0, to: 0 };
     const say = (t, html) => this.timers.push(setTimeout(() => this.ui.feedback(html), Math.max(0, t - performance.now())));
-    this.ui.staff('<div class="cal-dot" id="calDot"></div>');
+    this.scene('dot');
     for (let i = 0; i < 12; i++) {
       const t = t0 + i * beat;
       this.flashes.push(t);
-      if (i >= 4) this.visTargets.push(t);
-      say(t, `<span class="count">${i < 4 ? 'Watch ' + (i + 1) : 'Tap on the flash ' + (i - 3) + ' / 8'}</span>`);
+      if (i >= 4) this.vis.targets.push(t);
+      say(t, i < 4 ? `<span class="count">Watch ${i + 1}</span><div class="muted">don't tap yet</div>` : `<span class="count go">TAP on the flash ${i - 3} / 8</span>`);
     }
-    this.ui.feedback('<span class="muted">Part 1 of 2: watch 4 flashes, then tap on each of the next 8</span>');
-    this.timers.push(setTimeout(() => this.ui.staff('<div class="ear-placeholder">🔊</div>'), Math.max(0, t0 + 12 * beat - performance.now())));
     for (let i = 0; i < 12; i++) {
       const t = ts0 + i * beat;
       click(perfToAudio(t), i % 4 === 0);
-      if (i >= 4) this.sndTargets.push(t);
-      say(t, `<span class="count">${i < 4 ? 'Listen ' + (i + 1) : 'Tap on the click ' + (i - 3) + ' / 8'}</span>`);
+      if (i >= 4) this.snd.targets.push(t);
+      say(t, i < 4 ? `<span class="count">Listen ${i + 1}</span><div class="muted">don't tap yet</div>` : `<span class="count go">TAP on the click ${i - 3} / 8</span>`);
     }
+    for (const p of [this.vis, this.snd]) { p.from = p.targets[0] - beat / 2; p.to = p.targets[7] + beat / 2; }
+    this.timers.push(setTimeout(() => this.scene('🔊'), Math.max(0, t0 + 12 * beat - performance.now())));
     this.timers.push(setTimeout(() => this.ui.feedback('<span class="muted">Part 2 of 2: listen to 4 clicks, then tap on each of the next 8</span>'), Math.max(0, t0 + 12 * beat - performance.now())));
+    this.ui.feedback('<span class="muted">Part 1 of 2: watch 4 flashes, then tap on each of the next 8</span>');
     this.timers.push(setTimeout(() => this.finish(), ts0 + 12 * beat - performance.now()));
     const loop = () => {
       if (this.ended) return;
@@ -469,8 +508,25 @@ export class SoundShiftCalibration {
     };
     this.raf = requestAnimationFrame(loop);
   }
+  status(html, bad = false) {
+    const el = document.getElementById('calTaps');
+    if (el) { el.innerHTML = html; el.classList.toggle('bad', bad); }
+  }
   handleNote(m, ts = performance.now()) {
-    this.taps.push(ts);
+    if (!this.begun || this.ended) return;
+    const part = [this.vis, this.snd].find((p) => ts >= p.from && ts <= p.to);
+    if (!part) {
+      this.early++;
+      this.status('Too early, wait for “TAP on the …”. This tap is ignored.', true);
+      return;
+    }
+    let near = part.targets[0];
+    for (const t of part.targets) if (Math.abs(ts - t) < Math.abs(ts - near)) near = t;
+    const dup = part.taps.some((x) => Math.abs(x - near) < this.beat / 2 && Math.abs(x - near) <= Math.abs(ts - near));
+    part.taps.push(ts);
+    const off = Math.round(ts - near);
+    const n = part.taps.length;
+    this.status(dup ? `Taps: ${n} / 8 · extra tap, one tap per beat please` : `Taps: ${n} / 8 · last tap ${Math.abs(off)} ms ${off >= 0 ? 'late' : 'early'}`, dup || n > 10);
   }
   stopAfterCurrent() { this.stop(); }
   stop() {
@@ -483,9 +539,7 @@ export class SoundShiftCalibration {
     if (this.ended) return;
     this.ended = true;
     cancelAnimationFrame(this.raf);
-    const vis = matchOffsets(this.visTargets, this.taps.filter((t) => t < this.split));
-    const snd = matchOffsets(this.sndTargets, this.taps.filter((t) => t >= this.split));
-    const res = soundShiftFromOffsets(vis, snd, this.current);
-    this.onEnd?.(res || { shift: null, nVis: vis.length, nSnd: snd.length });
+    const res = analyzeSoundShift(this.vis, this.snd, this.current);
+    this.onEnd?.({ ...res, early: this.early });
   }
 }

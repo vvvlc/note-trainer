@@ -2,6 +2,9 @@
 
 The app shows this list under Settings → About. The source of truth is `js/version.js`; keep this file in step with it.
 
+## 2.26.1 — 2026-12-29
+- The Calibrate button for "Play phone sounds earlier" now starts with short instructions, counts your taps live, says when a tap was too early or doubled, shows old → new value when done, and explains why it changed nothing when the taps were not reliable
+
 ## 2.26.0 — 2026-12-29
 - Settings → Rhythm: new Calibrate button for "Play phone sounds earlier". It taps along with screen flashes and then with clicks, and sets the slider to the difference
 
