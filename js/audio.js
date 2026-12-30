@@ -41,10 +41,28 @@ export function audio() {
 export const unlockAudio = () => audio();
 
 // Extra delay the browser doesn't report (mostly Bluetooth headphones / speakers), set by ear in Settings.
-let shift = () => 0;
+// The browser can't say what is connected, but Bluetooth shows up as a large reported output delay.
+let shift = () => ({ ms: 0, mode: 'auto' });
 export const setSoundShift = (fn) => { shift = fn; };
+export const BLUETOOTH_MS = 150;
 
-const outLatency = () => (ctx ? (ctx.outputLatency || ctx.baseLatency || 0) + shift() / 1000 : 0);
+// The reported delay reads 0 until sound has started, so fall back to the last real reading.
+let lastReported = 0;
+function reportedLatency() {
+  const now = ctx ? ctx.outputLatency || 0 : 0;
+  if (now > 0) lastReported = now;
+  return lastReported;
+}
+
+/** { reportedMs (null = not known yet), appliedMs, mode } */
+export function soundShiftInfo() {
+  const { ms, mode } = shift();
+  const reportedMs = Math.round(reportedLatency() * 1000);
+  const on = mode === 'always' || (mode === 'auto' && reportedMs >= BLUETOOTH_MS);
+  return { reportedMs: reportedMs || null, appliedMs: on ? ms : 0, mode };
+}
+
+const outLatency = () => (ctx ? (reportedLatency() || ctx.baseLatency || 0) + soundShiftInfo().appliedMs / 1000 : 0);
 
 // performance.now() time (ms) at which a sound scheduled at audio time t is heard.
 export function audioToPerf(t) {

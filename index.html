@@ -266,6 +266,14 @@
             <input type="range" name="rhythm.bpm" min="40" max="160" step="5"></label>
           <label>Play phone sounds earlier <output data-for="rhythm.soundShift" data-fmt="ms"></output>
             <input type="range" name="rhythm.soundShift" min="0" max="400" step="10"></label>
+          <label>Use this shift
+            <select name="rhythm.soundShiftMode">
+              <option value="auto">Auto: only when the sound delay is large (Bluetooth)</option>
+              <option value="always">Always</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <p class="hint" id="shiftStatus" aria-live="polite"></p>
           <div class="range-row">
             <span>Match click to screen</span>
             <button type="button" id="shiftCalBtn" class="small">Calibrate</button>

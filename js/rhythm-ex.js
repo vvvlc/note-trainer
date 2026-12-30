@@ -1,7 +1,7 @@
 // Rhythm exercise: read (and optionally hear) a pattern, count-in, play it on any key; timing is scored.
 import { generatePattern, renderRhythm, onsets, patternLength, patternId, evaluate } from './rhythm.js';
 import { addRun, loadWeakRhythms, saveWeakRhythms } from './store.js';
-import { audio, click, tick, perfToAudio, stopAll } from './audio.js';
+import { audio, click, tick, perfToAudio, stopAll, soundShiftInfo } from './audio.js';
 import { RunContext } from './runlog.js';
 import { logRhythmRound } from './log.js';
 
@@ -294,7 +294,7 @@ export class RhythmExercise {
     const lat = this.ui.latencyInfo ? this.ui.latencyInfo() : null;
     const R = this.S.rhythm;
     return { bpm: R.bpm, level: this.review ? null : R.level, beats: R.beats, measures: R.measures, demo: R.demo, metronome: R.metronome, slidingBar: R.cursor !== false,
-      clickSound: R.clickSound, soundShiftMs: R.soundShift || 0, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
+      clickSound: R.clickSound, soundShiftMs: soundShiftInfo().appliedMs, soundShiftMode: R.soundShiftMode || 'auto', reportedDelayMs: soundShiftInfo().reportedMs, retryPatterns: this.review, latencyKeyUsed: lat?.key ?? null, latencyMsUsed: lat?.ms ?? null,
       soundsOnPiano: lat?.soundsOnPiano ?? null };
   }
 
