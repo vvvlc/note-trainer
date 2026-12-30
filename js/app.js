@@ -4,7 +4,7 @@ import { loadSettings, saveSettings, loadRuns, loadDaily, loadWeakRhythms, expor
 import { LadderExercise, LADDER_CELLS, cellState, mastered } from './ladder.js';
 import { MidiHub } from './midi.js';
 import { VirtualKeyboard } from './keyboard.js';
-import { playNote, unlockAudio, setSoundSink, setSoundShift, audioInfo } from './audio.js';
+import { playNote, unlockAudio, setSoundSink, setSoundShift, soundShiftInfo, audioInfo } from './audio.js';
 import { setStorageErrorHandler, storageStatus, onDataChange, getDataVersion } from './log.js';
 import { buildAiExport } from './ai-export.js';
 import { initRecorder } from './recorder-ui.js';
@@ -20,7 +20,7 @@ import { RUNNING_VERSION, CHANGELOG, watchForUpdates, justUpdatedFrom, changelog
 const $ = (s) => document.querySelector(s);
 const S = loadSettings();
 const midi = new MidiHub();
-setSoundShift(() => S.rhythm.soundShift || 0);
+setSoundShift(() => ({ ms: S.rhythm.soundShift || 0, mode: S.rhythm.soundShiftMode || 'auto' }));
 
 let activeEx = null; // exercise receiving notes
 let session = null; // DailySession while running
@@ -470,7 +470,13 @@ function settingsToForm() {
   refreshSettingsUi();
 }
 
+function renderShiftStatus() {
+  const i = soundShiftInfo();
+  $('#shiftStatus').textContent = `${i.reportedMs == null ? 'Sound delay not known yet' : `Sound delay reported now: ${i.reportedMs} ms`} → ${i.appliedMs ? `playing ${i.appliedMs} ms earlier` : 'no shift'}`;
+}
+
 function refreshSettingsUi() {
+  renderShiftStatus();
   for (const o of form.querySelectorAll('output[data-for]')) {
     const v = getPath(S, o.dataset.for);
     const f = o.dataset.fmt;
@@ -810,6 +816,8 @@ function showView(name) {
   if (name === 'songs') songsUi.show(); else songsUi?.hide();
   if (name === 'settings') {
     renderStorageStatus();
+    unlockAudio(); // the browser only reports the sound delay once audio is running
+    setTimeout(renderShiftStatus, 600);
     if (aiIsStale()) prepareAiExport();
   }
   if (name !== 'practice') {

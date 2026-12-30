@@ -1,8 +1,14 @@
 // Single source of truth for the app version and changelog.
 // Classic script (not a module) so both the page and the service worker (importScripts) can load it.
 // Release checklist: bump APP_VERSION, add a changelog entry here and in CHANGELOG.md, push to main and gh-pages.
-self.APP_VERSION = '2.25.1';
+self.APP_VERSION = '2.26.0';
 self.APP_CHANGELOG = [
+  {
+    version: '2.26.0', date: '2026-12-30',
+    items: [
+      'Settings → Rhythm: the sound shift can switch itself on only for Bluetooth (Auto, by the delay the phone reports), and shows what it detected',
+    ],
+  },
   {
     version: '2.25.1', date: '2026-12-28',
     items: [
